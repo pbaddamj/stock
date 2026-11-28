@@ -137,6 +137,7 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
   <div class="bar">
     <h1>The Shepherd and Dog<small>Drinks orders &amp; stock</small></h1>
     <span class="sync" id="sync" title="Sync status"></span>
+    <button class="hbtn" id="installBtn" data-a="install" style="display:none;background:#e0b25a;color:#1d2420">Install app</button>
     <button class="hbtn" data-a="tab" data-t="reports" id="hb-reports">Reports</button>
     <button class="hbtn" data-a="tab" data-t="items" id="hb-items">Items</button>
   </div>
@@ -147,7 +148,7 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
 </header>
 <main class="wrap" id="view"></main>
 <div class="sheet" id="sheet"></div>
-<div id="login"><form id="lform"><h2>The Shepherd and Dog</h2><div class="ink2 small" style="margin-top:-6px">Drinks orders &amp; stock – staff sign in</div><input type="email" id="lemail" placeholder="Email" autocomplete="username" required><input type="password" id="lpass" placeholder="Password" autocomplete="current-password" required><button class="btn primary" id="lbtn" type="submit">Sign in</button><div id="lmsg"></div></form></div>
+<div id="login"><form id="lform"><h2>The Shepherd and Dog</h2><div class="ink2 small" style="margin-top:-6px">Drinks orders &amp; stock – staff sign in</div><input type="email" id="lemail" placeholder="Email" autocomplete="username" required><input type="password" id="lpass" placeholder="Password" autocomplete="current-password" required><button class="btn primary" id="lbtn" type="submit">Sign in</button><div id="lmsg"></div><button type="button" class="btn" id="linstall" data-a="install" style="display:none">📲 Install as an app on this device</button></form></div>
 <script>
 /* ===== Supabase connection, login and data adapter ===== */
 const SUPABASE_URL='https://azxjduhdqhothzyypodw.supabase.co';
@@ -966,6 +967,7 @@ const A={
   rep:el=>{S.rep[el.dataset.k]=el.dataset.v;render()},
   csv:el=>exportCSV(el.dataset.w),
   signOut:()=>signOut(),
+  install:()=>doInstall(),
 };
 function patchRecv(id){const row=document.querySelector(`[data-rid="${id}"]`);const l=orderLinesForSave().find(x=>x.itemId===id);row.querySelector('[data-rtot]').innerHTML=recvTxt(l,D.recv[id]);updRecvTot()}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=A[el.dataset.a];if(f){e.preventDefault();f(el,e)}});
@@ -987,6 +989,20 @@ document.addEventListener('change',e=>{
   if(el.dataset.d==='rdate'&&D){D.rdate=el.value}
 });
 window.addEventListener('beforeunload',e=>{if(S.uDirty){e.preventDefault();e.returnValue=''}});
+/* ---- install as app ---- */
+let installEvt=null;
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function showInstall(on){['installBtn','linstall'].forEach(id=>{const b=document.getElementById(id);if(b)b.style.display=on&&!isStandalone()?'':'none'})}
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;showInstall(true)});
+window.addEventListener('appinstalled',()=>{installEvt=null;showInstall(false);toast('Installed – open it from the S&D Stock icon',4000)});
+async function doInstall(){
+  if(installEvt){installEvt.prompt();try{await installEvt.userChoice}catch(_){}installEvt=null;return}
+  const ios=`<h3>Add to your iPhone home screen</h3><ol class="ink2" style="padding-left:18px;line-height:1.6"><li>Make sure this page is open in <b>Safari</b></li><li>Tap the <b>Share</b> button (square with an arrow)</li><li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b></li></ol>`;
+  const other=`<h3>Install the app</h3><ol class="ink2" style="padding-left:18px;line-height:1.6"><li><b>Android Chrome:</b> tap <b>⋮</b> (top right) → <b>Install app</b> or <b>Add to Home screen</b></li><li><b>Samsung Internet:</b> menu → <b>Add page to</b> → <b>Home screen</b></li><li><b>Windows Chrome/Edge:</b> click the install icon at the right of the address bar, or <b>⋮ / …</b> → <b>Apps</b> → <b>Install</b></li></ol><p class="small muted">If you opened this link inside WhatsApp or email, first choose “Open in browser”.</p>`;
+  await modal(isIOS?ios:other,{ok:'Got it',cancel:null});
+}
+showInstall(true);
 boot();
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
