@@ -110,7 +110,7 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
 .chartbox h3{margin:0 0 8px;font-size:14px}
 .chartbox .cv{position:relative;height:260px}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1d2420;color:#fff;padding:10px 16px;border-radius:10px;z-index:100;font-size:14px;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.25)}
-.modalbg{position:fixed;inset:0;background:rgba(20,25,22,.45);z-index:90;display:flex;align-items:center;justify-content:center;padding:16px}
+.modalbg{position:fixed;inset:0;background:rgba(20,25,22,.45);z-index:500;display:flex;align-items:center;justify-content:center;padding:16px}
 .modal{background:var(--card);border-radius:14px;padding:18px;max-width:420px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}
 .modal h3{margin:0 0 8px;font-size:17px}
 .modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
@@ -128,6 +128,13 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
 #login h2{margin:0;font:600 22px Fraunces,Georgia,serif;color:var(--green)}
 #login input{padding:11px 12px;font-size:16px}
 #lmsg{min-height:18px;font-size:14px;color:var(--red)}
+#welcome{position:fixed;inset:0;z-index:400;background:var(--green);display:none;align-items:center;justify-content:center;padding:20px}
+#welcome .wbox{background:var(--card);border-radius:18px;padding:26px 22px;width:100%;max-width:380px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+#welcome img{width:88px;height:88px;border-radius:20px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+#welcome h2{margin:14px 0 4px;font:600 22px Fraunces,Georgia,serif;color:var(--green)}
+#welcome .big{width:100%;padding:14px;font-size:17px;margin-top:16px}
+#welcome ol{text-align:left;padding-left:20px;line-height:1.7;color:var(--ink2);margin:14px 0 0}
+#welcome .skip{background:none;border:0;color:var(--ink2);text-decoration:underline;margin-top:14px;cursor:pointer;font-size:14px}
 .urow .ctrls{gap:8px 10px}.urow .step button{width:32px;height:36px}.urow .step input{width:40px;padding:6px 2px}
 @media (max-width:520px){.step button{width:34px;height:36px}.step input{width:44px}.hbtn{padding:7px 9px}}
 </style>
@@ -148,6 +155,13 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
 </header>
 <main class="wrap" id="view"></main>
 <div class="sheet" id="sheet"></div>
+<div id="welcome"><div class="wbox">
+  <img src="icon-192.png" alt="">
+  <h2>S&amp;D Stock</h2>
+  <div class="ink2">The Shepherd and Dog – drinks orders &amp; stock</div>
+  <div id="wbody"></div>
+  <button class="skip" data-a="skipInstall">Continue in the browser instead</button>
+</div></div>
 <div id="login"><form id="lform"><h2>The Shepherd and Dog</h2><div class="ink2 small" style="margin-top:-6px">Drinks orders &amp; stock – staff sign in</div><input type="email" id="lemail" placeholder="Email" autocomplete="username" required><input type="password" id="lpass" placeholder="Password" autocomplete="current-password" required><button class="btn primary" id="lbtn" type="submit">Sign in</button><div id="lmsg"></div><button type="button" class="btn" id="linstall" data-a="install" style="display:none">📲 Install as an app on this device</button></form></div>
 <script>
 /* ===== Supabase connection, login and data adapter ===== */
@@ -968,6 +982,7 @@ const A={
   csv:el=>exportCSV(el.dataset.w),
   signOut:()=>signOut(),
   install:()=>doInstall(),
+  skipInstall:()=>{document.getElementById('welcome').style.display='none'},
 };
 function patchRecv(id){const row=document.querySelector(`[data-rid="${id}"]`);const l=orderLinesForSave().find(x=>x.itemId===id);row.querySelector('[data-rtot]').innerHTML=recvTxt(l,D.recv[id]);updRecvTot()}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=A[el.dataset.a];if(f){e.preventDefault();f(el,e)}});
@@ -994,8 +1009,16 @@ let installEvt=null;
 const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function showInstall(on){['installBtn','linstall'].forEach(id=>{const b=document.getElementById(id);if(b)b.style.display=on&&!isStandalone()?'':'none'})}
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;showInstall(true)});
-window.addEventListener('appinstalled',()=>{installEvt=null;showInstall(false);toast('Installed – open it from the S&D Stock icon',4000)});
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;showInstall(true);renderWelcome()});
+window.addEventListener('appinstalled',()=>{installEvt=null;showInstall(false);renderWelcome(true);toast('Installed – open it from the S&D Stock icon',4000)});
+function renderWelcome(done){
+  const w=document.getElementById('wbody');if(!w)return;
+  if(done){w.innerHTML=`<div style="margin-top:18px;font-size:17px"><b>✅ Installed!</b></div><p class="ink2">Close this page and open <b>S&amp;D Stock</b> from your home screen or Start menu to sign in.</p>`;return}
+  if(isIOS){w.innerHTML=`<p class="ink2" style="margin-top:16px">Add the app to your home screen first, then open it from the icon to sign in:</p><ol><li>Make sure this page is open in <b>Safari</b></li><li>Tap <b>Share</b> (square with an arrow) at the bottom</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b></li><li>Open <b>S&amp;D Stock</b> from your home screen</li></ol>`;return}
+  w.innerHTML=installEvt
+    ?`<p class="ink2" style="margin-top:16px">Install the app first, then open it from its icon to sign in.</p><button class="btn primary big" data-a="install">📲 Install app</button>`
+    :`<p class="ink2" style="margin-top:16px">Install the app first, then open it from its icon to sign in:</p><ol><li><b>Android Chrome:</b> tap <b>⋮</b> (top right) → <b>Install app</b> / <b>Add to Home screen</b></li><li><b>Samsung Internet:</b> menu → <b>Add page to</b> → <b>Home screen</b></li><li><b>Windows Chrome/Edge:</b> install icon at the right of the address bar</li></ol><p class="small muted">Opened from WhatsApp or email? Choose “Open in browser” first.</p>`;
+}
 async function doInstall(){
   if(installEvt){installEvt.prompt();try{await installEvt.userChoice}catch(_){}installEvt=null;return}
   const ios=`<h3>Add to your iPhone home screen</h3><ol class="ink2" style="padding-left:18px;line-height:1.6"><li>Make sure this page is open in <b>Safari</b></li><li>Tap the <b>Share</b> button (square with an arrow)</li><li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b></li></ol>`;
@@ -1003,6 +1026,7 @@ async function doInstall(){
   await modal(isIOS?ios:other,{ok:'Got it',cancel:null});
 }
 showInstall(true);
+if(!isStandalone()){document.getElementById('welcome').style.display='flex';renderWelcome()}
 boot();
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
