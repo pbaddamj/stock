@@ -136,7 +136,7 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
 #welcome ol{text-align:left;padding-left:20px;line-height:1.7;color:var(--ink2);margin:14px 0 0}
 #welcome .skip{background:none;border:0;color:var(--ink2);text-decoration:underline;margin-top:14px;cursor:pointer;font-size:14px}
 .urow .ctrls{gap:8px 10px}.urow .step button{width:32px;height:36px}.urow .step input{width:40px;padding:6px 2px}
-@media (max-width:520px){.step button{width:34px;height:36px}.step input{width:44px}.hbtn{padding:7px 9px}}
+@media (max-width:520px){#installBtn{display:none!important}header h1{font-size:16px}.step button{width:34px;height:36px}.step input{width:44px}.hbtn{padding:7px 9px}}
 </style>
 </head>
 <body>
@@ -147,6 +147,7 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums}
     <button class="hbtn" id="installBtn" data-a="install" style="display:none;background:#e0b25a;color:#1d2420">Install app</button>
     <button class="hbtn" data-a="tab" data-t="reports" id="hb-reports">Reports</button>
     <button class="hbtn" data-a="tab" data-t="items" id="hb-items">Items</button>
+    <button class="hbtn" data-a="account" title="Account / sign out" aria-label="Account and sign out" style="padding:8px 10px">👤</button>
   </div>
   <div class="tabs">
     <button data-a="tab" data-t="orders" id="tb-orders">Orders</button>
@@ -982,6 +983,7 @@ const A={
   csv:el=>exportCSV(el.dataset.w),
   signOut:()=>signOut(),
   install:()=>doInstall(),
+  account:async()=>{if(await modal(`<h3>Signed in</h3><p class="ink2">You are signed in as<br><b>${esc(S.userEmail||'')}</b></p><p class="small muted">Sign out to let someone else sign in on this device.</p>`,{ok:'Sign out',cancel:'Close',danger:true}))signOut()},
   skipInstall:()=>{document.getElementById('welcome').style.display='none'},
 };
 function patchRecv(id){const row=document.querySelector(`[data-rid="${id}"]`);const l=orderLinesForSave().find(x=>x.itemId===id);row.querySelector('[data-rtot]').innerHTML=recvTxt(l,D.recv[id]);updRecvTot()}
