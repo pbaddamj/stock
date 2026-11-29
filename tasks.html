@@ -91,7 +91,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 .seg button.on{background:var(--card);color:var(--green);box-shadow:0 1px 3px rgba(0,0,0,.1)}
 .drop{border:2px dashed #cfc7b4;border-radius:14px;padding:16px;text-align:center;background:var(--card)}
 .drop.over{border-color:var(--green2);background:var(--greenSoft)}
-.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.pick{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+.pick .btn{padding:12px 6px;font-size:15px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.pick .btn i{font-style:normal;font-size:22px}
+.pick .btn small{font-size:11px;font-weight:500;opacity:.75}
 .flist{margin-top:10px;text-align:left}
 .fitem{display:flex;gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:5px;font-size:13px}
 .fitem img{width:40px;height:40px;object-fit:cover;border-radius:6px}
@@ -141,7 +144,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 <datalist id="dl-owners"></datalist>
 <datalist id="dl-lists"></datalist>
 <input type="file" id="fCamera" accept="image/*" capture="environment" hidden>
-<input type="file" id="fFiles" accept="image/*,.pdf,.docx,.xlsx,.xls,.xlsm,.csv,.txt,.md" multiple hidden>
+<input type="file" id="fGallery" accept="image/*" multiple hidden>
+<input type="file" id="fFiles" accept=".pdf,.docx,.xlsx,.xls,.xlsm,.csv,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/plain" multiple hidden>
 <div id="login"><form id="lform"><h2>The Shepherd and Dog</h2><div class="ink2 small" style="margin-top:-6px">Action items – staff sign in</div><input type="email" id="lemail" placeholder="Email" autocomplete="username" required><input type="password" id="lpass" placeholder="Password" autocomplete="current-password" required><button class="btn primary" id="lbtn" type="submit">Sign in</button><div id="lmsg"></div></form></div>
 
 <script>
@@ -383,8 +387,9 @@ function renderImport(){
       <div style="font-size:15px;font-weight:600">Photo of a handwritten or printed list, or a Word / Excel / PDF file</div>
       <div class="small muted" style="margin-top:4px">Incomplete pages are fine – whatever can be read is added.</div>
       <div class="pick">
-        <button class="btn primary big" data-a="pickCamera">📷 Take photo</button>
-        <button class="btn big" data-a="pickFiles">📁 Choose files</button>
+        <button class="btn primary" data-a="pickCamera"><i>📷</i>Take photo<small>use camera</small></button>
+        <button class="btn" data-a="pickGallery"><i>🖼</i>Photos<small>from gallery</small></button>
+        <button class="btn" data-a="pickFiles"><i>📁</i>Documents<small>Word, Excel, PDF</small></button>
       </div>
       <div class="flist">${fl}</div>
     </div>
@@ -713,6 +718,7 @@ const A={
   closeSheet:()=>{if(IMP&&IMP.step==='review'&&IMP.rows.some(r=>r.on)){modal('<h3>Discard these tasks?</h3><p class="ink2">They have not been added yet.</p>',{ok:'Discard',danger:true}).then(ok=>ok&&closeSheet());return}closeSheet()},
   openImport:()=>openImport(),
   pickCamera:()=>$('#fCamera').click(),
+  pickGallery:()=>$('#fGallery').click(),
   pickFiles:()=>$('#fFiles').click(),
   rmFile:el=>{IMP.files.splice(+el.dataset.i,1);renderImport()},
   runImport:()=>runImport(),
@@ -726,7 +732,7 @@ const A={
   account:async()=>{if(await modal(`<h3>Signed in</h3><p class="ink2">You are signed in as<br><b>${esc(S.userEmail||'')}</b></p><p class="small muted">Sign out to let someone else sign in on this device. This signs you out of Stock too.</p>`,{ok:'Sign out',cancel:'Close',danger:true})){await supa.auth.signOut();location.reload()}},
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=A[el.dataset.a];if(f){e.preventDefault();f(el,e)}});
-['fCamera','fFiles'].forEach(id=>$('#'+id).addEventListener('change',e=>{if(IMP&&e.target.files.length)addFiles(e.target.files);e.target.value=''}));
+['fCamera','fGallery','fFiles'].forEach(id=>$('#'+id).addEventListener('change',e=>{if(IMP&&e.target.files.length)addFiles(e.target.files);e.target.value=''}));
 let qT=null;
 document.addEventListener('input',e=>{
   const el=e.target;
