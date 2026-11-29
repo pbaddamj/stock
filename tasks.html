@@ -114,6 +114,17 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 .howto{background:#f6f3ec;border-radius:10px;padding:10px 12px;font-size:13px;color:var(--ink2);margin-top:10px}
 .howto ol{margin:6px 0 0;padding-left:18px;line-height:1.55}
 .choice{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.selbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--green);color:#fff;box-shadow:0 -4px 14px rgba(0,0,0,.2)}
+.selbar .bar{max-width:960px;margin:0 auto;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.selbar .btn{background:rgba(255,255,255,.14);border-color:transparent;color:#fff}
+.selbar .btn.primary{background:#f5f2ea;color:var(--green)}
+.task.selmode{cursor:pointer}
+.task.selmode .tick,.task.selmode .ring{border-radius:7px;background:#fff;border:2px solid #b9b2a2;box-shadow:none}
+.task.selmode .ring span{background:#fff;color:transparent}
+.task.selmode.picked{border-color:var(--green2);box-shadow:inset 3px 0 0 var(--green2);background:var(--greenSoft)}
+.task.selmode.picked .tick,.task.selmode.picked .ring{background:var(--green2);border-color:var(--green2);color:#fff}
+.task.selmode.picked .ring span{background:var(--green2);color:#fff}
+.task.selmode .side,.task.selmode .bell,.task.selmode .stars,.task.selmode .subtog{pointer-events:none;opacity:.5}
 .evpick{display:flex;flex-direction:column;gap:6px;margin-top:6px;max-height:55vh;overflow:auto}
 .evpick button{display:flex;justify-content:space-between;align-items:center;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:11px 12px;cursor:pointer;font-weight:600}
 .evpick button.cur{border-color:var(--green2);background:var(--greenSoft);color:var(--green)}
@@ -254,7 +265,7 @@ const LIB={
 /* ================= state ================= */
 const S={tasks:[],loaded:false,userEmail:'',
   group:'list',status:'open',list:'all',owner:'all',q:'',quick:'',
-  lastImport:null,aiOk:null,exp:new Set(),team:[],teamMissing:false,cats:[],catsReady:false,catsMissing:false};
+  lastImport:null,aiOk:null,exp:new Set(),sel:new Set(),selMode:false,team:[],teamMissing:false,cats:[],catsReady:false,catsMissing:false};
 let banner='';
 const GEN='General';
 const catName=t=>(t&&t.list_name)||GEN;
@@ -384,6 +395,8 @@ function render(){
   <div class="toolbar" style="margin-top:0">
     <div class="seg">${['open','done','all'].map(v=>`<button class="${S.status===v?'on':''}" data-a="status" data-v="${v}">${{open:'To do',done:'Done',all:'All'}[v]}</button>`).join('')}</div>
     <span class="grow"></span>
+    <button class="btn sm" data-a="selMode">☑ Select</button>
+    <button class="btn sm primary" data-a="shareView">📤 Share</button>
     <button class="btn sm" data-a="exportPdf">🖨 PDF</button>
     <button class="btn sm" data-a="exportCsv">CSV</button>
   </div>`;
@@ -408,6 +421,7 @@ function render(){
       g.forEach(t=>h+=taskRow(t));
     }
   }
+  if(S.selMode){const n=S.sel.size;h+=`<div style="height:70px"></div><div class="selbar"><div class="bar"><b class="grow">${n} selected</b><button class="btn sm" data-a="selAll">All shown</button>${n?`<button class="btn sm" data-a="moveSel">⇄ Move</button><button class="btn sm primary" data-a="shareSel">📤 Share ${n}</button>`:''}<button class="btn sm" data-a="selOff">✕</button></div></div>`}
   $('#view').innerHTML=h;
 }
 function catChips(){
@@ -428,14 +442,14 @@ function taskRow(t){
   if(S.group!=='list'&&S.list==='all')meta.push(`<span>${catName(t)===GEN?'📌':'🎉'} ${esc(catName(t))}</span>`);
   if(t.section&&S.group==='list')meta.push(`<span class="muted">${esc(t.section)}</span>`);
   const [d,n]=subCount(t);const exp=S.exp.has(t.id);
-  const left=n?`<button class="ring" data-a="expand" style="--p:${d/n}" aria-label="Show sub-tasks">${t.status==='done'?'<span>✓</span>':`<span>${d}/${n}</span>`}</button>`
+  const left=S.selMode?`<button class="tick" aria-label="Select">${S.sel.has(t.id)?'✓':''}</button>`:n?`<button class="ring" data-a="expand" style="--p:${d/n}" aria-label="Show sub-tasks">${t.status==='done'?'<span>✓</span>':`<span>${d}/${n}</span>`}</button>`
              :`<button class="tick" data-a="tick" aria-label="Mark done">${t.status==='done'?'✓':''}</button>`;
   let subs='';
-  if(exp){
+  if(exp&&!S.selMode){
     subs=`<div class="subs">${subsOf(t).map(x=>`<div class="sub ${x.done?'done':''}" data-sid="${x.id}"><button class="stick" data-a="subTick" aria-label="Tick sub-task">${x.done?'✓':''}</button><span class="st" data-a="subEdit">${esc(x.title)}</span></div>`).join('')}
       <div class="subadd"><input type="text" data-subadd placeholder="Add a sub-task…" enterkeyhint="done"><button class="btn sm" data-a="subAdd">Add</button></div></div>`;
   }
-  return `<div class="task ${t.status} ${exp?'exp':''}" data-id="${t.id}">
+  return `<div class="task ${t.status} ${exp&&!S.selMode?'exp':''} ${S.selMode?'selmode':''} ${S.sel.has(t.id)?'picked':''}" data-id="${t.id}">
     ${left}
     <div class="side"><button class="mv" data-a="moveTask" title="Move to another event">⇄ Move</button>${n?'':`<button class="mv" data-a="expand" title="Split into sub-tasks">＋ Sub-task</button>`}</div>
     <div class="tt" data-a="edit">${esc(t.title)}</div>
@@ -1016,6 +1030,59 @@ function heuristicParse(text,listDefault){
 }
 
 /* ---------- share / export ---------- */
+/* ---------- share a set of tasks (e.g. to a WhatsApp group) ---------- */
+function shareText(tasks,{by='list',subs=true,heading=''}={}){
+  const keyOf=t=>by==='owner'?(t.owner||'Unassigned'):by==='due'?(t.status==='done'?'~Done':t.due_date||'~No date'):by==='none'?'':catName(t);
+  const groups=new Map();sortTasks([...tasks]).forEach(t=>{const k=keyOf(t);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t)});
+  let keys=[...groups.keys()];
+  if(by==='due')keys.sort();else if(by==='list'){const ord=lists().map(normName);keys.sort((a,b)=>ord.indexOf(normName(a))-ord.indexOf(normName(b)))}else keys.sort((a,b)=>(a==='Unassigned')-(b==='Unassigned')||a.localeCompare(b));
+  let s=`📋 *The Shepherd and Dog – Action items*\n`;if(heading)s+=`_${heading}_\n`;
+  for(const k of keys){
+    if(by!=='none'){const c=by==='list'?catOf(k):null;
+      const label=by==='due'?(k==='~Done'?'Done':k==='~No date'?'No date':(k<today()?'⚠️ Overdue – ':'')+niceLong(k)):k+(c&&c.event_date?` – ${nice(c.event_date)}`:'');
+      s+=`\n*${label}*\n`}
+    for(const t of groups.get(k)){
+      const bits=[];
+      if(by!=='owner'&&t.owner)bits.push(`👤 ${t.owner}`);
+      if(by!=='due'&&t.due_date&&t.status!=='done')bits.push(`📅 ${nice(t.due_date)}`);
+      if(by!=='list'&&catName(t)!==GEN)bits.push(`🎉 ${catName(t)}`);
+      const [d,n]=subCount(t);if(n)bits.push(`${d}/${n} done`);
+      s+=`${t.status==='done'?'✅':'▫️'} ${t.title}${priN(t)===3?' ⭐⭐⭐':''}${bits.length?` – ${bits.join(' · ')}`:''}\n`;
+      if(subs)subsOf(t).forEach(x=>s+=`      ${x.done?'☑️':'◽'} ${x.title}\n`);
+    }
+  }
+  return s.trim();
+}
+function viewHeading(){
+  const parts=[];if(S.list!=='all')parts.push(S.list);if(S.owner!=='all')parts.push(S.owner==='__none'?'No owner':S.owner);
+  if(S.quick==='over')parts.push('Overdue');if(S.quick==='week')parts.push('Due in the next 7 days');if(S.quick==='noown')parts.push('No owner yet');
+  if(S.status==='done')parts.push('Done');if(S.q.trim())parts.push(`“${S.q.trim()}”`);
+  return parts.join(' · ');
+}
+function openShare(tasks,heading){
+  if(!tasks.length){toast('No tasks to share');return}
+  const st={by:S.group,subs:true};
+  const bg=document.createElement('div');bg.className='modalbg';
+  const draw=()=>{
+    bg.innerHTML=`<div class="modal"><h3>Share ${tasks.length} task${tasks.length>1?'s':''}</h3>
+      <div class="toolbar" style="margin:4px 0 8px"><label class="fl" style="flex:1">Group by<select data-sh="by">${[['list','Event'],['owner','Owner'],['due','Due date'],['none','No grouping']].map(([v,l])=>`<option value="${v}" ${st.by===v?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:16px"><input type="checkbox" data-sh="subs" ${st.subs?'checked':''} style="width:18px;height:18px;accent-color:var(--green)"> Sub-tasks</label></div>
+      <textarea rows="10" style="width:100%;font-size:13px" data-sh="text">${esc(shareText(tasks,{...st,heading}))}</textarea>
+      <p class="small muted" style="margin:6px 0 0">Tap <b>Share</b>, choose <b>WhatsApp</b>, then pick the team group or a person.</p>
+      <div class="choice"><button class="btn primary" data-sh="go">📤 Share…</button><button class="btn" data-sh="copy">📋 Copy text</button><button class="btn" data-sh="close">Close</button></div></div>`;
+  };
+  draw();document.body.appendChild(bg);
+  bg.addEventListener('change',e=>{const k=e.target.dataset.sh;if(k==='by'){st.by=e.target.value;draw()}else if(k==='subs'){st.subs=e.target.checked;draw()}});
+  bg.addEventListener('click',async e=>{
+    if(e.target===bg){bg.remove();return}
+    const b=e.target.closest('button[data-sh]');if(!b)return;const text=bg.querySelector('[data-sh=text]').value;
+    if(b.dataset.sh==='close'){bg.remove();return}
+    if(b.dataset.sh==='copy'){try{await navigator.clipboard.writeText(text);toast('Copied – paste it into WhatsApp')}catch(_){bg.querySelector('textarea').select();document.execCommand('copy');toast('Copied')}return}
+    if(navigator.share){try{await navigator.share({text});bg.remove();return}catch(err){if(err.name==='AbortError')return}}
+    window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');bg.remove();
+  });
+}
+
 function ownerText(o){
   const ts=sortTasks(S.tasks.filter(t=>t.status!=='done'&&normName(t.owner)===normName(o)));
   let s=`Hi ${o}, your action items – The Shepherd and Dog:\n`;
@@ -1069,6 +1136,15 @@ const A={
   subAdd:el=>subAddFrom(el),
   subEdit:el=>subEdit(el),
   team:()=>openTeam(),
+  shareView:()=>openShare(filtered(),viewHeading()),
+  selMode:()=>{S.selMode=true;S.sel.clear();render();toast('Tap tasks to select them')},
+  selOff:()=>{S.selMode=false;S.sel.clear();render()},
+  selAll:()=>{filtered().forEach(t=>S.sel.add(t.id));render()},
+  shareSel:()=>openShare(S.tasks.filter(t=>S.sel.has(t.id)),''),
+  moveSel:async()=>{const ts=S.tasks.filter(t=>S.sel.has(t.id));if(!ts.length)return;
+    let to=await pickEvent(ts.length===1?catName(ts[0]):'',`${ts.length} selected task${ts.length>1?'s':''}`);if(!to)return;if(to==='__new'){to=await newEvent();if(!to)return}
+    try{const {error}=await supa.from('tasks').update({list_name:to,updated_at:new Date().toISOString()}).in('id',ts.map(t=>t.id));if(error)throw error;
+      ts.forEach(t=>t.list_name=to);S.selMode=false;S.sel.clear();render();toast(`Moved ${ts.length} to ${to}`)}catch(e){writeErr(e)}},
   tmEdit:el=>editMember(S.team.find(x=>x.id===el.dataset.v)),
   tmAdd:el=>editMember({name:el.dataset.v||''}),
   remind:el=>remind(taskOfEl(el)),
@@ -1114,7 +1190,9 @@ const A={
   exportPdf:()=>exportPdf(),
   account:async()=>{if(await modal(`<h3>Signed in</h3><p class="ink2">You are signed in as<br><b>${esc(S.userEmail||'')}</b></p><p class="small muted">Sign out to let someone else sign in on this device. This signs you out of Stock too.</p>`,{ok:'Sign out',cancel:'Close',danger:true})){await supa.auth.signOut();location.reload()}},
 };
-document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const f=A[el.dataset.a];if(f){e.preventDefault();f(el,e)}});
+document.addEventListener('click',e=>{
+  if(S.selMode&&!$('#sheet').classList.contains('open')&&!e.target.closest('.modalbg')){const tk=e.target.closest('#view .task');if(tk){e.preventDefault();const id=tk.dataset.id;if(S.sel.has(id))S.sel.delete(id);else S.sel.add(id);render();return}}
+  const el=e.target.closest('[data-a]');if(!el)return;const f=A[el.dataset.a];if(f){e.preventDefault();f(el,e)}});
 ['fCamera','fGallery','fFiles'].forEach(id=>$('#'+id).addEventListener('change',e=>{if(IMP&&e.target.files.length)addFiles(e.target.files);e.target.value=''}));
 let qT=null;
 document.addEventListener('input',e=>{
