@@ -1,7 +1,7 @@
-// Keeps the app shell available so it opens quickly and installs as an app.
+// Keeps the S&D app shell (home, Stock, AIs) available so it opens quickly and installs as an app.
 // Data always comes live from Supabase and is never cached here.
-const CACHE = 'sd-stock-v6';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'sd-v7';
+const SHELL = ['./', 'index.html', 'stock.html', 'tasks.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'stock-192.png', 'tasks-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));

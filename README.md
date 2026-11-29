@@ -1,10 +1,31 @@
-# Shepherd & Dog – Drinks Stock
+# S&D – The Shepherd and Dog staff apps
 
-Drinks ordering, stock and daily sales app for The Shepherd and Dog, Langham.
-Installable web app (Android, iPhone, Windows) hosted on GitHub Pages, with data in Supabase.
+One installable web app (Android, iPhone, Windows) hosted on GitHub Pages, with data in Supabase.
+Opening it shows the **S&D** home screen with two apps:
 
-- `index.html` – the whole app (screens, logic, Supabase connection)
-- `manifest.webmanifest`, `sw.js`, `icon-*.png` – make it installable as an app
-- `setup.sql` – database tables and security rules (run once in Supabase SQL Editor)
+- **Stock** – drinks ordering, stock and daily sales
+- **AIs** – action items: scan handwritten or printed task lists, Word, Excel, CSV or PDF files and track them with owners and due dates
+
+One sign-in covers both. Long-press the S&D icon on Android to jump straight to Stock or AIs.
+
+## Files
+- `index.html` – S&D home screen (sign-in, install, the two app icons)
+- `stock.html` – the Stock app
+- `tasks.html` – the AIs (action items) app
+- `manifest.webmanifest`, `sw.js`, `*.png` – make it installable as one app
+- `setup.sql` – Stock tables (already run)
+- `setup-tasks.sql` – AIs table (run once)
+- `supabase/functions/scan-tasks/index.ts` – reads photos/PDFs of task lists with AI (key kept on the server)
+
+## One-time setup for AIs
+1. **Database** – Supabase → SQL Editor → New query → paste `setup-tasks.sql` → Run.
+2. **Handwriting reading** (optional, but needed for handwritten photos and PDFs):
+   1. Get an AI key – either
+      - Google AI Studio (aistudio.google.com) → *Get API key* (free tier; Google may use free-tier data to improve its products), or
+      - Claude API (console.anthropic.com) → API keys (pay as you go, roughly 1p per page; data not used for training).
+   2. Supabase → Edge Functions → *Deploy a new function* → *Via editor* → name it `scan-tasks` → paste `supabase/functions/scan-tasks/index.ts` → Deploy.
+   3. Supabase → Edge Functions → Secrets → add `GEMINI_API_KEY` (or `ANTHROPIC_API_KEY`) with your key.
+
+Without step 2, Word, Excel, CSV and typed/pasted lists still work fully, and photos of clearly printed pages are read with basic on-device text recognition.
 
 Staff logins are managed in Supabase → Authentication → Users. Public sign-up is switched off.
