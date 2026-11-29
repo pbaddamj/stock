@@ -78,8 +78,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 .ring{grid-column:1;grid-row:1/3;width:34px;height:34px;border-radius:50%;border:0;padding:0;cursor:pointer;background:conic-gradient(var(--green2) calc(var(--p)*1turn),#e3ddd0 0);display:flex;align-items:center;justify-content:center;margin-top:-2px}
 .ring span{width:26px;height:26px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--green);letter-spacing:-.02em}
 .task.done .ring span{background:var(--green2);color:#fff;font-size:15px}
-.task .tt .chev{display:inline-block;color:var(--muted);font-size:11px;margin-left:4px;transition:transform .15s}
-.task.exp .tt .chev{transform:rotate(90deg)}
+.subtog{border:1px solid var(--line);background:#f6f3ec;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;color:var(--green);cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.subtog .chev{display:inline-block;font-size:9px;transition:transform .15s}
+.task.exp .subtog .chev{transform:rotate(90deg)}
+.task.exp .subtog{background:var(--greenSoft);border-color:#c6d8c6}
 .task .side{grid-column:3;grid-row:1/3;display:flex;flex-direction:column;gap:4px;align-items:stretch}
 .task .side .mv{grid-column:auto;grid-row:auto}
 .sbar{grid-column:2;height:4px;background:#ece7db;border-radius:99px;overflow:hidden;margin-top:4px;max-width:220px}
@@ -414,8 +416,8 @@ function taskRow(t){
   return `<div class="task ${t.status} ${exp?'exp':''}" data-id="${t.id}">
     ${left}
     <div class="side"><button class="mv" data-a="moveTask" title="Move to another event">⇄ Move</button>${n?'':`<button class="mv" data-a="expand" title="Split into sub-tasks">＋ Sub-task</button>`}</div>
-    <div class="tt" data-a="${n?'expand':'edit'}">${esc(t.title)}${n?'<span class="chev">▶</span>':''}</div>
-    <div class="meta" data-a="edit">${meta.join('')}${n?`<span class="muted">${d} of ${n} done</span>`:''}</div>
+    <div class="tt" data-a="edit">${esc(t.title)}</div>
+    <div class="meta" data-a="edit">${meta.join('')}${n?`<button class="subtog" data-a="expand" aria-expanded="${exp}"><span class="chev">▶</span> ${d} of ${n} sub-tasks</button>`:''}</div>
     ${n?`<div class="sbar" data-a="expand"><i style="width:${Math.round(d/n*100)}%"></i></div>`:''}
     ${t.details?`<div class="det" data-a="edit">${esc(t.details)}</div>`:''}
     ${subs}
