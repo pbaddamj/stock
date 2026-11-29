@@ -107,7 +107,7 @@ async function fn(body){
 async function load(){
   const {data,error}=await supa.from('team_members').select('*').order('name');
   if(error){$('#view').innerHTML=`<div class="banner">Could not load the team: ${esc(error.message)}</div>`;return}
-  S.team=data||[];render();
+  S.team=data||[];S.hasCostCol=S.team.some(m=>'can_see_costs' in m);render();
   const r=await fn({action:'list'});
   if(r.error){S.logins=null;S.loginsErr=r.error==='no_function'?'Login management needs the admin-users function in Supabase (Edge Functions). Until then you can still set roles and app access.':'Could not read logins: '+r.error}
   else{S.logins=new Map(r.users.map(u=>[u.email,u]));S.loginsErr=''}
@@ -120,7 +120,7 @@ const isMe=m=>m.email&&m.email.toLowerCase()===S.myEmail;
 function render(){
   let h=S.loginsErr?`<div class="banner">${esc(S.loginsErr)}</div>`:'';
   h+=`<div class="toolbar"><input type="search" placeholder="Search team…" value="${esc(S.q)}" data-k="q" style="flex:1;min-width:160px"><button class="btn primary" data-a="add">+ Add team member</button></div>
-  <p class="small ink2" style="margin:0 2px 12px">Switch <b>Stock</b> and <b>AIs</b> on or off for each person. Admins always have both apps and can open this page. People need an <b>email and a login</b> to sign in; owners without a login can still receive WhatsApp reminders.</p>`;
+  <p class="small ink2" style="margin:0 2px 12px">Switch <b>Stock</b> and <b>AIs</b> on or off for each person, and whether they can see <b>£ cost prices</b> in Stock. Admins always have both apps and can open this page. People need an <b>email and a login</b> to sign in; owners without a login can still receive WhatsApp reminders.</p>`;
   const q=S.q.trim().toLowerCase();
   const list=S.team.filter(m=>!q||(m.name+' '+m.email+' '+m.phone).toLowerCase().includes(q)).sort((a,b)=>(b.role==='admin')-(a.role==='admin')||a.name.localeCompare(b.name));
   if(!list.length)h+=`<div class="empty">No team members${q?' match':''}.</div>`;
@@ -132,7 +132,7 @@ function render(){
       <div class="grow"><div class="nm">${esc(m.name)}${adm?'<span class="pill admin">ADMIN</span>':''}${isMe(m)?'<span class="pill you">YOU</span>':''}</div>
       <div class="small ink2">${esc(m.email||'no email')}${m.phone?' · '+esc(m.phone):''}</div></div>
       <button class="btn sm" data-a="edit" data-id="${m.id}">Edit</button></div>
-      <div class="acc">${sw('can_stock','Stock')}${sw('can_tasks','AIs')}${adm?'<span class="small muted">Admins have all apps</span>':''}</div>
+      <div class="acc">${sw('can_stock','Stock')}${sw('can_tasks','AIs')}${S.hasCostCol?sw('can_see_costs','£ Cost prices'):''}${adm?'<span class="small muted">Admins have everything</span>':''}</div>
       <div class="login">${login}</div></div>`;
   }
   $('#view').innerHTML=h;
@@ -142,13 +142,13 @@ async function toggle(el){
   const m=S.team.find(x=>x.id===el.dataset.id);const k=el.dataset.k;const v=!m[k];
   const {error}=await supa.from('team_members').update({[k]:v,updated_at:new Date().toISOString()}).eq('id',m.id);
   if(error){toast('Could not save: '+error.message,5000);return}
-  m[k]=v;render();toast(`${m.name}: ${k==='can_stock'?'Stock':'AIs'} ${v?'on':'off'}`);
+  m[k]=v;render();toast(`${m.name}: ${{can_stock:'Stock',can_tasks:'AIs',can_see_costs:'Cost prices'}[k]} ${v?'on':'off'}`);
 }
 
 /* ---------- edit / add ---------- */
 let E=null;
 function openEdit(m){
-  E=m?{...m}:{id:uid('m'),name:'',email:'',phone:'',callmebot_key:'',role:'staff',can_stock:false,can_tasks:true,isNew:true};
+  E=m?{...m}:{id:uid('m'),name:'',email:'',phone:'',callmebot_key:'',role:'staff',can_stock:false,can_tasks:true,can_see_costs:false,isNew:true};
   E.makeLogin=E.isNew;E.pass=genPass();
   drawEdit();
 }
@@ -178,6 +178,7 @@ function drawEdit(){
         <div class="seg">${[['staff','Staff'],['admin','Admin']].map(([v,l])=>`<button class="${E.role===v?'on':''}" data-a="eRole" data-v="${v}" ${me?'disabled':''}>${l}</button>`).join('')}</div>
         <p class="small muted" style="margin:8px 0 0">${me?'You can\'t change your own role.':'Admins can use both apps and manage the team, access and logins.'}</p></div>
       <div class="sec"><h3>App access</h3><div class="acc" style="margin:0">${sw('can_stock','Stock – drinks orders & stock')}${sw('can_tasks','AIs – action items')}</div></div>
+      ${S.hasCostCol?`<div class="sec"><h3>Inside Stock</h3><div class="acc" style="margin:0">${sw('can_see_costs','£ See cost prices')}</div><p class="small muted" style="margin:8px 0 0">Off: they can still create orders, count deliveries in and enter daily sales, but never see supplier/cost prices, stock value at cost or profit reports.</p></div>`:''}
       <div class="sec"><h3>Login</h3>${login}</div>
       ${E.isNew||me?'':`<div class="sec"><h3>Remove</h3><button class="btn danger" data-a="delMember">Remove ${esc(E.name)} from the team</button><p class="small muted" style="margin:8px 0 0">Their tasks stay. Their login is removed too, so they can no longer sign in.</p></div>`}
     </div>
@@ -205,7 +206,7 @@ async function save(){
   if(E.isNew&&E.makeLogin&&String(E.pass).length<8){toast('Password must be at least 8 characters');return}
   const old=S.team.find(x=>x.id===E.id);
   if(old&&old.role==='admin'&&E.role!=='admin'&&admins().length<2){toast('There must be at least one admin');return}
-  const row={id:E.id,name,email,phone,callmebot_key:String(E.callmebot_key||'').replace(/\s/g,''),role:E.role,can_stock:!!E.can_stock,can_tasks:!!E.can_tasks,updated_at:new Date().toISOString()};
+  const row={id:E.id,name,email,phone,callmebot_key:String(E.callmebot_key||'').replace(/\s/g,''),role:E.role,can_stock:!!E.can_stock,can_tasks:!!E.can_tasks,...(S.hasCostCol?{can_see_costs:!!E.can_see_costs}:{}),updated_at:new Date().toISOString()};
   const btn=document.querySelector('[data-a=save]');btn.disabled=true;btn.textContent='Saving…';
   // login email follows the team email
   if(old&&old.email&&email&&old.email.toLowerCase()!==email&&loginOf(old)){

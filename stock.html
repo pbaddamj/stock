@@ -264,7 +264,7 @@ async function boot(){
   const {data}=await supa.auth.getSession();
   if(!data||!data.session){showLogin();return}
   S.userEmail=data.session.user&&data.session.user.email||'';
-  if(!(await accessGuard('stock','Stock')).ok)return;
+  const acc=await accessGuard('stock','Stock');if(!acc.ok)return;S.costs=acc.costs!==false;S.isAdmin=acc.admin!==false;
   supa.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.reload()});
   init();
 }
@@ -272,7 +272,7 @@ async function boot(){
 /* ---- app access (set by an admin in S&D Admin) ---- */
 async function accessGuard(app,label){
   try{const {data,error}=await supa.rpc('my_access');if(error)return {ok:true,admin:true}; // admin mode not set up yet
-    if(data&&data[app])return {ok:true,admin:data.role==='admin',name:data.name};
+    if(data&&data[app])return {ok:true,admin:data.role==='admin',name:data.name,costs:('costs' in data)?!!data.costs:true};
     const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:2000;background:#24432f;display:flex;align-items:center;justify-content:center;padding:20px;font-family:Inter,system-ui,sans-serif';
     d.innerHTML=`<div style="background:#fffdf8;border-radius:16px;padding:24px 22px;max-width:360px;width:100%;text-align:center"><div style="font-size:40px">🔒</div><h2 style="margin:8px 0 6px;font:600 20px Fraunces,Georgia,serif;color:#24432f">No access to ${label}</h2><p style="color:#55605a;margin:0 0 16px">${data&&data.member?'Your account doesn\'t have access to this app.':'Your login isn\'t linked to a team member yet.'} Ask an admin to switch it on.</p><a href="./" style="display:inline-block;background:#24432f;color:#fff;border-radius:10px;padding:10px 18px;text-decoration:none;font-weight:600">⌂ S&amp;D home</a></div>`;
     document.body.appendChild(d);return {ok:false};
@@ -328,7 +328,8 @@ const S={db:null,dl:null,items:{},orders:[],stock:{},stockExists:false,
   invMode:'stock',invQ:'',invCat:'all',invLow:false,
   udate:today(),usageDoc:null,usageExists:false,U:null,uDirty:false,uUnsub:null,
   rep:{preset:'month',from:'',to:'',group:'day',filter:'all',metric:'sales'},
-  loaded:{items:false,orders:false,stock:false}};
+  loaded:{items:false,orders:false,stock:false},
+  costs:true,ordersRaw:[],stockRaw:{},oc:{},sc:{}};
 let D=null; // order being edited
 let charts=[];
 
@@ -357,9 +358,10 @@ async function init(){
   const done=k=>{S.loaded[k]=true;if(allLoaded()){clearTimeout(timer);banner='';setSync('ok')}};
   const fail=e=>{setSync('err');banner='Could not reach the database. Check your connection – it will retry automatically.';console.error(e);render()};
   db.collection('items').onSnapshot(s=>{const m={};s.docs.forEach(d=>m[d.id]={id:d.id,...d.data()});S.items=m;if(!s.metadata.fromCache)done('items');refresh()},fail);
-  db.collection('orders').onSnapshot(s=>{S.orders=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)done('orders');refresh()},fail);
-  db.doc('stock/main').onSnapshot(s=>{S.stockExists=s.exists;S.stock=s.exists?(s.data().items||{}):{};if(!s.metadata.fromCache)done('stock');refresh()},fail);
+  db.collection('orders').onSnapshot(s=>{S.ordersRaw=s.docs.map(d=>({id:d.id,...d.data()}));S.orders=mergeOrders();if(!s.metadata.fromCache)done('orders');refresh()},fail);
+  db.doc('stock/main').onSnapshot(s=>{S.stockExists=s.exists;S.stockRaw=s.exists?(s.data().items||{}):{};S.stock=mergeStock(S.stockRaw);if(!s.metadata.fromCache)done('stock');refresh()},fail);
   subUsage();
+  subCosts();
 }
 let banner='';
 const allLoaded=()=>S.loaded.items&&S.loaded.orders&&S.loaded.stock;
@@ -382,7 +384,21 @@ async function writeStock(changes){ // changes: {itemId:{batches:[...], last?}}
   if(cur.exists) await ref.update({items:changes,updatedAt:Date.now()});
   else await ref.set({items:changes,updatedAt:Date.now()});
 }
-async function freshStock(){const s=await S.db.doc('stock/main').get();return s.exists?clone(s.data().items||{}):{}}
+async function freshStock(){const s=await S.db.doc('stock/main').get();const raw=s.exists?(s.data().items||{}):{};return clone(S.costs?mergeStock(raw):raw)}
+/* Cost prices live in locked tables (order_costs, stock_costs, usage_costs) that only admins and
+   people with "Cost prices" switched on can read. For them, merge the costs back in here. */
+function mergeOrders(){return S.ordersRaw.map(o=>{const c=S.oc[o.id];return c?{...o,lines:(o.lines||[]).map(l=>({...l,...(c[l.itemId]||{})}))}:o})}
+function mergeStock(raw){
+  if(!S.costs)return raw;const out={};
+  for(const[id,v]of Object.entries(raw||{})){const c=S.sc[id];
+    out[id]=c?{...v,batches:(v.batches||[]).map(b=>(c.batches&&c.batches[b.id]!=null)?{...b,unitCost:+c.batches[b.id]}:b),last:c.last?{...(v.last||{}),...c.last}:v.last}:v}
+  return out;
+}
+function subCosts(){
+  if(!S.costs)return;
+  addListener('order_costs',()=>supa.from('order_costs').select('*').then(({data,error})=>{if(error){console.warn(error.message);return}S.oc={};(data||[]).forEach(r=>S.oc[r.order_id]=r.lines||{});S.orders=mergeOrders();refresh()}));
+  addListener('stock_costs',()=>supa.from('stock_costs').select('*').then(({data,error})=>{if(error){console.warn(error.message);return}S.sc={};(data||[]).forEach(r=>S.sc[r.item_id]=r);S.stock=mergeStock(S.stockRaw);refresh()}));
+}
 
 /* refresh when a snapshot arrives: re-render main view, but don't disturb open editors */
 let rT=null;
@@ -396,6 +412,8 @@ function refresh(){clearTimeout(rT);rT=setTimeout(()=>{
 /* ============ main render ============ */
 function render(){
   ['orders','inventory'].forEach(t=>$('#tb-'+t).classList.toggle('on',S.tab===t));
+  if(!S.costs&&S.tab==='reports')S.tab='orders';
+  $('#hb-reports').style.display=S.costs?'':'none';
   $('#hb-reports').classList.toggle('on',S.tab==='reports');$('#hb-items').classList.toggle('on',S.tab==='items');
   const v=$('#view');
   let h=banner?`<div class="banner">${esc(banner)}</div>`:'';
@@ -444,7 +462,7 @@ function viewOrders(){
     const shortTxt=o.status==='received'&&t.received<t.ordered?` · <span class="short">${t.ordered-t.received} short</span>`:'';
     h+=`<div class="card ocard" data-a="openOrder" data-id="${o.id}">
       <div><span class="po">${esc(o.po)}</span> <span class="pill ${o.status}">${statusName(o.status)}</span></div>
-      <div style="text-align:right;font-weight:600">${money(t.cost)}</div>
+      <div style="text-align:right;font-weight:600">${S.costs?money(t.cost):''}</div>
       <div class="small ink2">${nice(o.date)}${o.supplier?' · '+esc(o.supplier):''}</div>
       <div class="small ink2" style="text-align:right">${t.n} items · ${o.status==='received'?`${t.received}/${t.ordered} units`:`${t.ordered} units`}${shortTxt}</div>
     </div>`;
@@ -500,7 +518,7 @@ function renderOrderSheet(){
     </div>
     <div id="lines"></div>`;
   const foot=`<div class="tot" id="otot"></div>
-    ${D.isNew?'':`<button class="btn sm danger" data-a="delOrder">Delete</button>`}
+    ${D.isNew||!S.isAdmin?'':`<button class="btn sm danger" data-a="delOrder">Delete</button>`}
     <button class="btn sm" data-a="orderPdf">PDF</button>
     <button class="btn" data-a="saveOrder" data-s="draft">Save draft</button>
     ${D.status==='draft'?`<button class="btn primary" data-a="saveOrder" data-s="ordered">Mark ordered</button>`:''}
@@ -527,24 +545,24 @@ function renderLines(){
         <label class="ctrl">Pack<select data-f="caseSize">${CASES.map(c=>`<option value="${c}" ${c===l.caseSize?'selected':''}>${c===1?'Singles':'Case of '+c}</option>`).join('')}</select></label>
         <div class="ctrl"><span data-lbl="cases">${l.caseSize>1?'Cases':'Qty'}</span><div class="step"><button data-a="step" data-f="cases" data-d="-1">−</button><input inputmode="numeric" data-f="cases" value="${l.cases||''}" placeholder="0"><button data-a="step" data-f="cases" data-d="1">+</button></div></div>
         <div class="ctrl" data-sgl style="${l.caseSize>1?'':'display:none'}">Extra singles<div class="step"><button data-a="step" data-f="singles" data-d="-1">−</button><input inputmode="numeric" data-f="singles" value="${l.singles||''}" placeholder="0"><button data-a="step" data-f="singles" data-d="1">+</button></div></div>
-        <label class="ctrl"><span data-lbl="cost">${l.caseSize>1?'Cost / case':'Cost / unit'}</span><input class="money" inputmode="decimal" data-f="caseCost" value="${l.caseCost?(+l.caseCost).toFixed(2):''}" placeholder="£0.00"></label>
+        ${S.costs?`<label class="ctrl"><span data-lbl="cost">${l.caseSize>1?'Cost / case':'Cost / unit'}</span><input class="money" inputmode="decimal" data-f="caseCost" value="${l.caseCost?(+l.caseCost).toFixed(2):''}" placeholder="£0.00"></label>`:''}
       </div>
       <div class="ltot" data-ltot>${lineTotTxt(l)}</div>
     </div>`;
   }
   $('#lines').innerHTML=h;
 }
-function lineTotTxt(l){const u=lunits(l);if(!u)return '<span class="muted">Not in order</span>';return `= <b>${u} units</b>${l.caseCost?` · ${money(lcost(l))} (${money(l.caseSize>1?l.caseCost/l.caseSize:l.caseCost)}/unit)`:''}`}
+function lineTotTxt(l){const u=lunits(l);if(!u)return '<span class="muted">Not in order</span>';return `= <b>${u} units</b>${S.costs&&l.caseCost?` · ${money(lcost(l))} (${money(l.caseSize>1?l.caseCost/l.caseSize:l.caseCost)}/unit)`:''}`}
 function updTotals(){
   const ls=Object.values(D.lines).filter(l=>lunits(l)>0);
-  const el=$('#otot');if(el)el.innerHTML=`<b>${ls.length}</b> items · <b>${sum(ls,lunits)}</b> units · <b>${money(sum(ls,lcost))}</b>`;
+  const el=$('#otot');if(el)el.innerHTML=`<b>${ls.length}</b> items · <b>${sum(ls,lunits)}</b> units${S.costs?` · <b>${money(sum(ls,lcost))}</b>`:''}`;
 }
 function patchLine(id){
   const row=document.querySelector(`.line[data-id="${id}"]`);if(!row)return;
   const l=peek(id);
   row.classList.toggle('has',lunits(l)>0);
   row.querySelector('[data-lbl=cases]').textContent=l.caseSize>1?'Cases':'Qty';
-  row.querySelector('[data-lbl=cost]').textContent=l.caseSize>1?'Cost / case':'Cost / unit';
+  const cl=row.querySelector('[data-lbl=cost]');if(cl)cl.textContent=l.caseSize>1?'Cost / case':'Cost / unit';
   row.querySelector('[data-sgl]').style.display=l.caseSize>1?'':'none';
   row.querySelector('[data-ltot]').innerHTML=lineTotTxt(l);
   updTotals();
@@ -561,7 +579,7 @@ function setLine(id,f,val,fromInput){
 function orderLinesForSave(){
   const out=[];
   for(const[id,l]of Object.entries(D.lines)){const u=lunits(l);if(!u)continue;const it=S.items[id]||l;
-    out.push({itemId:id,name:it.name,size:it.size||'',unit:it.unit||'',category:it.category||'',caseSize:l.caseSize,cases:l.cases,singles:l.caseSize>1?l.singles:0,qty:u,caseCost:l.caseCost||0,unitCost:l.caseSize>1?(l.caseCost||0)/l.caseSize:(l.caseCost||0)});}
+    out.push({itemId:id,name:it.name,size:it.size||'',unit:it.unit||'',category:it.category||'',caseSize:l.caseSize,cases:l.cases,singles:l.caseSize>1?l.singles:0,qty:u,...(S.costs?{caseCost:l.caseCost||0,unitCost:l.caseSize>1?(l.caseCost||0)/l.caseSize:(l.caseCost||0)}:{})});}
   return out.sort((a,b)=>a.name.localeCompare(b.name));
 }
 async function saveOrder(status,{close=true}={}){
@@ -596,27 +614,27 @@ function renderReceive(){
       <div class="ctrls">
         <div class="ctrl">Received units<div class="step"><button data-a="rstep" data-d="-1">−</button><input inputmode="numeric" data-r="qty" value="${r.qty}"><button data-a="rstep" data-d="1">+</button></div></div>
         <div class="ctrl"> <div class="chips"><button class="chip" data-a="rset" data-v="all">All arrived</button><button class="chip" data-a="rset" data-v="none">None</button></div></div>
-        <label class="ctrl">${l.caseSize>1?'Invoice cost / case':'Invoice cost / unit'}<input class="money" inputmode="decimal" data-r="caseCost" value="${r.caseCost?(+r.caseCost).toFixed(2):''}" placeholder="£0.00"></label>
+        ${S.costs?`<label class="ctrl">${l.caseSize>1?'Invoice cost / case':'Invoice cost / unit'}<input class="money" inputmode="decimal" data-r="caseCost" value="${r.caseCost?(+r.caseCost).toFixed(2):''}" placeholder="£0.00"></label>`:''}
       </div><div class="ltot" data-rtot>${recvTxt(l,r)}</div></div>`;}
   const foot=`<div class="tot" id="rtot"></div><button class="btn" data-a="backEdit">← Edit order</button><button class="btn primary" data-a="confirmReceive">Confirm purchased → Inventory</button>`;
   openSheet('order',`Receive ${esc(D.po)}`,body,foot);updRecvTot();
 }
-function recvTxt(l,r){const sh=l.qty-r.qty;return `${sh>0?`<span class="short">${sh} short</span> · `:sh<0?`<b>${-sh} extra</b> · `:'All received · '}${money(r.qty*(l.caseSize>1?r.caseCost/l.caseSize:r.caseCost))}`}
+function recvTxt(l,r){const sh=l.qty-r.qty;return `${sh>0?`<span class="short">${sh} short</span>`:sh<0?`<b>${-sh} extra</b>`:'All received'}${S.costs?' · '+money(r.qty*(l.caseSize>1?r.caseCost/l.caseSize:r.caseCost)):''}`}
 function updRecvTot(){const lines=orderLinesForSave();const el=$('#rtot');if(!el)return;
   const rec=sum(lines,l=>D.recv[l.itemId].qty),ord=sum(lines,l=>l.qty),cost=sum(lines,l=>{const r=D.recv[l.itemId];return r.qty*(l.caseSize>1?r.caseCost/l.caseSize:r.caseCost)});
-  el.innerHTML=`<b>${rec}</b> of ${ord} units received · <b>${money(cost)}</b>`}
+  el.innerHTML=`<b>${rec}</b> of ${ord} units received${S.costs?` · <b>${money(cost)}</b>`:''}`}
 async function confirmReceive(){
   const lines=orderLinesForSave();const rdate=D.rdate||today();
   if(!(await modal(`<h3>Mark ${esc(D.po)} as purchased?</h3><p class="ink2">${sum(lines,l=>D.recv[l.itemId].qty)} units will be added to Inventory.</p>`,{ok:'Confirm'})))return;
   try{
     const st=await freshStock();const changes={};
     const outLines=lines.map((l,i)=>{const r=D.recv[l.itemId];const ruc=l.caseSize>1?(r.caseCost||0)/l.caseSize:(r.caseCost||0);
-      return {...l,received:r.qty,rCaseCost:r.caseCost||0,rUnitCost:ruc}});
+      return S.costs?{...l,received:r.qty,rCaseCost:r.caseCost||0,rUnitCost:ruc}:{...l,received:r.qty}});
     outLines.forEach((l,i)=>{
       const it=changes[l.itemId]||(changes[l.itemId]={batches:clone((st[l.itemId]||{}).batches||[])});
       const bid=D.id+'-'+i;
-      if(l.received>0&&!it.batches.some(b=>b.id===bid))it.batches.push({id:bid,po:D.po,orderId:D.id,date:rdate,qtyIn:l.received,remaining:l.received,unitCost:l.rUnitCost});
-      it.last={caseSize:l.caseSize,caseCost:l.rCaseCost};
+      if(l.received>0&&!it.batches.some(b=>b.id===bid))it.batches.push({id:bid,po:D.po,orderId:D.id,date:rdate,qtyIn:l.received,remaining:l.received,...(S.costs?{unitCost:l.rUnitCost}:{})});
+      it.last=S.costs?{caseSize:l.caseSize,caseCost:l.rCaseCost}:{caseSize:l.caseSize};
     });
     await writeStock(changes);
     await S.db.doc('orders/'+D.id).update({status:'received',receivedDate:rdate,lines:outLines,updatedAt:Date.now()});
@@ -627,12 +645,12 @@ function renderOrderView(){
   const o=S.orders.find(x=>x.id===D.id)||D.src;const t=orderTotals(o);
   let body=`<div class="summary">
     <div class="stat"><b>${t.received}<span style="font-size:14px;color:var(--ink2)"> / ${t.ordered}</span></b><span>Units received / ordered</span></div>
-    <div class="stat"><b>${money(t.cost)}</b><span>Purchase cost</span></div>
+    ${S.costs?`<div class="stat"><b>${money(t.cost)}</b><span>Purchase cost</span></div>`:''}
     <div class="stat"><b>${nice(o.receivedDate)}</b><span>Delivered${o.supplier?' · '+esc(o.supplier):''}</span></div></div>
-    <div class="tscroll"><table class="t"><tr><th>Item</th><th>Pack</th><th class="n">Ordered</th><th class="n">Received</th><th class="n">Short</th><th class="n">Unit cost</th><th class="n">Total</th></tr>
-    ${(o.lines||[]).map(l=>`<tr><td>${esc(l.name)} <span class="muted">${esc(l.size+l.unit)}</span></td><td>${l.caseSize>1?`${l.cases}×${l.caseSize}${l.singles?'+'+l.singles:''}`:'singles'}</td><td class="n">${l.qty}</td><td class="n">${l.received}</td><td class="n ${l.qty-l.received>0?'short':''}">${Math.max(0,l.qty-l.received)||''}</td><td class="n">${money(l.rUnitCost)}</td><td class="n">${money(l.received*l.rUnitCost)}</td></tr>`).join('')}
+    <div class="tscroll"><table class="t"><tr><th>Item</th><th>Pack</th><th class="n">Ordered</th><th class="n">Received</th><th class="n">Short</th>${S.costs?'<th class="n">Unit cost</th><th class="n">Total</th>':''}</tr>
+    ${(o.lines||[]).map(l=>`<tr><td>${esc(l.name)} <span class="muted">${esc(l.size+l.unit)}</span></td><td>${l.caseSize>1?`${l.cases}×${l.caseSize}${l.singles?'+'+l.singles:''}`:'singles'}</td><td class="n">${l.qty}</td><td class="n">${l.received}</td><td class="n ${l.qty-l.received>0?'short':''}">${Math.max(0,l.qty-l.received)||''}</td>${S.costs?`<td class="n">${money(l.rUnitCost)}</td><td class="n">${money(l.received*l.rUnitCost)}</td>`:''}</tr>`).join('')}
     </table></div>${o.notes?`<p class="ink2 small">Notes: ${esc(o.notes)}</p>`:''}`;
-  const foot=`<div class="tot">Ordered ${nice(o.date)}</div><button class="btn sm danger" data-a="undoReceive">Undo purchase</button><button class="btn sm" data-a="reorderShort">Re-order shortfall</button><button class="btn primary" data-a="orderPdf">PDF</button>`;
+  const foot=`<div class="tot">Ordered ${nice(o.date)}</div>${S.isAdmin?'<button class="btn sm danger" data-a="undoReceive">Undo purchase</button>':''}<button class="btn sm" data-a="reorderShort">Re-order shortfall</button><button class="btn primary" data-a="orderPdf">PDF</button>`;
   openSheet('order',`${esc(o.po)} · <span class="pill received" style="vertical-align:2px">Purchased</span>`,body,foot);
 }
 async function undoReceive(){
@@ -680,6 +698,13 @@ async function orderPdf(){
   if(o.receivedDate)meta.push(['Delivered',nice(o.receivedDate)]);
   meta.forEach((m,i)=>{doc.setTextColor(110);doc.text(m[0],14,46+i*5.5);doc.setTextColor(30);doc.text(String(m[1]),40,46+i*5.5)});
   const rec=D.mode==='view';
+  if(!S.costs){ // staff: no prices on the PDF
+    const head2=rec?[['Item','Size','Pack','Ordered','Received','Short']]:[['Item','Size','Pack','Cases','Singles','Units']];
+    const body2=lines.map(l=>rec?[l.name,l.size+l.unit,l.caseSize>1?'x'+l.caseSize:'single',l.qty,l.received,Math.max(0,l.qty-l.received)||'']:[l.name,l.size+l.unit,l.caseSize>1?'Case of '+l.caseSize:'Singles',l.caseSize>1?l.cases:'',l.caseSize>1?(l.singles||''):l.qty,l.qty]);
+    doc.autoTable({startY:46+meta.length*5.5+4,head:head2,body:body2,foot:[[{content:`${lines.length} items`,colSpan:5},String(sum(lines,l=>rec?l.received:l.qty))]],styles:{fontSize:9,cellPadding:2},headStyles:{fillColor:[36,67,47]},footStyles:{fillColor:[241,238,230],textColor:30,fontStyle:'bold'},columnStyles:{3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}}});
+    if(o.notes){doc.setFontSize(9);doc.setTextColor(90);doc.text('Notes: '+o.notes,14,doc.lastAutoTable.finalY+8,{maxWidth:180})}
+    await saveFile(`${o.po}_${o.date}.pdf`,doc.output('blob'));return;
+  }
   const head=rec?[['Item','Size','Pack','Ordered','Received','Short','Unit £','Total £']]:[['Item','Size','Pack','Cases','Singles','Units','£/case','Line £']];
   const body=lines.map(l=>rec?[l.name,l.size+l.unit,l.caseSize>1?'x'+l.caseSize:'single',l.qty,l.received,Math.max(0,l.qty-l.received)||'',(l.rUnitCost||0).toFixed(2),((l.received||0)*(l.rUnitCost||0)).toFixed(2)]
     :[l.name,l.size+l.unit,l.caseSize>1?'Case of '+l.caseSize:'Singles',l.caseSize>1?l.cases:'',l.caseSize>1?(l.singles||''):l.qty,l.qty,l.caseCost?l.caseCost.toFixed(2):'',l.caseCost?(l.qty*l.unitCost).toFixed(2):'']);
@@ -709,7 +734,7 @@ function viewStock(){
   let list=invFilter(activeItems());if(S.invLow)list=list.filter(i=>stockQty(i.id)<10);
   const all=activeItems();
   const tv=sum(all,i=>stockValue(i.id)),rv=sum(all,i=>stockQty(i.id)*spu(i.id)*(i.sellPrice||0)),low=all.filter(i=>stockQty(i.id)<10).length;
-  let h=`<div class="summary"><div class="stat"><b>${fq(sum(all,i=>stockQty(i.id)))}</b><span>Units in stock</span></div><div class="stat"><b>${money(tv)}</b><span>Stock value at cost</span></div><div class="stat"><b>${money(rv)}</b><span>Value at selling price</span></div><div class="stat"><b style="color:${low?'var(--red)':'inherit'}">${low}</b><span>Items below 10</span></div></div>
+  let h=`<div class="summary"><div class="stat"><b>${fq(sum(all,i=>stockQty(i.id)))}</b><span>Units in stock</span></div>${S.costs?`<div class="stat"><b>${money(tv)}</b><span>Stock value at cost</span></div>`:''}<div class="stat"><b>${money(rv)}</b><span>Value at selling price</span></div><div class="stat"><b style="color:${low?'var(--red)':'inherit'}">${low}</b><span>Items below 10</span></div></div>
   <div class="toolbar" style="margin-top:0"><input type="search" placeholder="Search…" value="${esc(S.invQ)}" data-k="invQ" style="flex:1;min-width:140px">${catSelect()}<button class="chip ${S.invLow?'on':''}" data-a="set" data-k="invLow" data-v="${!S.invLow}">Low stock only</button></div>`;
   if(!list.length)return h+`<div class="empty">${all.length?'No items match.':'No items yet. Add your drinks under <b>Items</b>.'}</div>`;
   let cat=null;
@@ -726,15 +751,15 @@ function viewStock(){
 function openItemStock(id,keep){
   const i=S.items[id];if(!i)return;
   const bs=[...batchesOf(id)].sort(byIn).reverse();
-  const body=`<div class="summary"><div class="stat"><b>${fq(stockQty(id))}</b><span>${spu(id)>1?'Bottles in stock':'In stock'}</span></div><div class="stat"><b>${money(stockValue(id))}</b><span>Value at cost</span></div></div>
+  const body=`<div class="summary"><div class="stat"><b>${fq(stockQty(id))}</b><span>${spu(id)>1?'Bottles in stock':'In stock'}</span></div>${S.costs?`<div class="stat"><b>${money(stockValue(id))}</b><span>Value at cost</span></div>`:''}</div>
     <div class="card"><div class="fields" style="margin:0;align-items:end">
       <label>Selling price (${spu(id)>1?'per measure':'per unit'})<input type="text" inputmode="decimal" id="sp" value="${i.sellPrice?(+i.sellPrice).toFixed(2):''}" placeholder="£0.00"></label>
       <button class="btn primary" data-a="savePrice" data-id="${id}">Save price</button></div>
       <p class="small muted" style="margin:6px 0 0">New price applies to sales entered from now on.</p></div>
     <h3 style="margin:16px 0 8px;font-size:15px">Stock batches (by order)</h3>
-    ${bs.length?`<div class="tscroll"><table class="t"><tr><th>Order</th><th>Date in</th><th class="n">Qty in</th><th class="n">Left</th><th class="n">Unit cost</th></tr>${bs.map(b=>`<tr><td><b>${esc(b.po)}</b></td><td>${nice(b.date)}</td><td class="n">${b.qtyIn}</td><td class="n">${fq(b.remaining)}</td><td class="n">${money(b.unitCost)}</td></tr>`).join('')}</table></div>`:'<p class="muted">No stock batches yet.</p>'}
+    ${bs.length?`<div class="tscroll"><table class="t"><tr><th>Order</th><th>Date in</th><th class="n">Qty in</th><th class="n">Left</th>${S.costs?'<th class="n">Unit cost</th>':''}</tr>${bs.map(b=>`<tr><td><b>${esc(b.po)}</b></td><td>${nice(b.date)}</td><td class="n">${b.qtyIn}</td><td class="n">${fq(b.remaining)}</td>${S.costs?`<td class="n">${money(b.unitCost)}</td>`:''}</tr>`).join('')}</table></div>`:'<p class="muted">No stock batches yet.</p>'}
     <div class="card" style="margin-top:14px"><b>Add stock without an order</b><p class="small ink2" style="margin:4px 0 8px">For opening stock or a stock-count top-up.</p>
-      <div class="fields" style="margin:0;align-items:end"><label>Units<input type="number" id="adq" min="1"></label><label>Unit cost £<input type="text" inputmode="decimal" id="adc" value="${lastUnitCost(id)?lastUnitCost(id).toFixed(2):''}"></label><label>Label<input type="text" id="adl" value="OPENING"></label><button class="btn" data-a="addStock" data-id="${id}">Add</button></div></div>`;
+      <div class="fields" style="margin:0;align-items:end"><label>Units<input type="number" id="adq" min="1"></label>${S.costs?`<label>Unit cost £<input type="text" inputmode="decimal" id="adc" value="${lastUnitCost(id)?lastUnitCost(id).toFixed(2):''}"></label>`:''}<label>Label<input type="text" id="adl" value="OPENING"></label><button class="btn" data-a="addStock" data-id="${id}">Add</button></div></div>`;
   if(keep&&sheetKind==='itemStock'){const a=document.activeElement;if(a&&$('#sheet').contains(a)&&a.tagName==='INPUT')return;$('#sbody').innerHTML=body;return}
   openSheet('itemStock',`${esc(i.name)} ${esc(sizeLabel(i))}`,body,'',id);
 }
@@ -742,7 +767,7 @@ async function savePrice(id){try{await S.db.doc('items/'+id).update({sellPrice:n
 async function addStock(id){
   const q=int($('#adq').value);if(!q){toast('Enter the number of units.');return}
   try{const st=await freshStock();const bs=clone((st[id]||{}).batches||[]);
-    bs.push({id:uid('b'),po:($('#adl').value||'OPENING').trim().toUpperCase(),orderId:null,date:today(),qtyIn:q,remaining:q,unitCost:num($('#adc').value)});
+    bs.push({id:uid('b'),po:($('#adl').value||'OPENING').trim().toUpperCase(),orderId:null,date:today(),qtyIn:q,remaining:q,...(S.costs?{unitCost:num($('#adc').value)}:{})});
     await writeStock({[id]:{batches:bs}});toast(`${q} units added`)}catch(e){writeErr(e)}
 }
 
@@ -791,11 +816,11 @@ async function saveUsage(){
       const batches=clone((st[id]||{}).batches||[]);
       ((p&&p.alloc)||[]).forEach(a=>{const b=batches.find(x=>x.id===a.b);if(b)b.remaining=r4(b.remaining+a.q)});
       const sp=spu(id);let need=r4((e.sold+e.staff+e.waste)/sp);const alloc=[];
-      for(const b of batches.filter(b=>b.remaining>0).sort(byIn)){if(need<=0)break;const q=Math.min(need,b.remaining);b.remaining=r4(b.remaining-q);need=r4(need-q);alloc.push({b:b.id,po:b.po,q,c:b.unitCost||0})}
-      if(need>0.0001){const lc=[...batches].sort(byIn).pop();alloc.push({b:null,po:'NO STOCK',q:need,c:lc?lc.unitCost:0});shortages.push((S.items[id]||{}).name)}
+      for(const b of batches.filter(b=>b.remaining>0).sort(byIn)){if(need<=0)break;const q=Math.min(need,b.remaining);b.remaining=r4(b.remaining-q);need=r4(need-q);alloc.push({b:b.id,po:b.po,q,...(S.costs?{c:b.unitCost||0}:{})})}
+      if(need>0.0001){const lc=[...batches].sort(byIn).pop();alloc.push({b:null,po:'NO STOCK',q:need,...(S.costs?{c:lc?lc.unitCost:0}:{})});shortages.push((S.items[id]||{}).name)}
       const tot=sum(alloc,a=>a.q),cost=sum(alloc,a=>a.q*a.c),avg=tot?cost/tot:0;
       const price=(S.items[id]||{}).sellPrice||0;
-      changed[id]={sold:e.sold,staff:e.staff,waste:e.waste,spu:sp,price,sales:e.sold*price,soldCost:avg*e.sold/sp,staffCost:avg*e.staff/sp,wasteCost:avg*e.waste/sp,alloc,
+      changed[id]={sold:e.sold,staff:e.staff,waste:e.waste,spu:sp,price,sales:e.sold*price,...(S.costs?{soldCost:avg*e.sold/sp,staffCost:avg*e.staff/sp,wasteCost:avg*e.waste/sp}:{}),alloc,
         name:(S.items[id]||{}).name||'',size:sizeLabel(S.items[id]),category:(S.items[id]||{}).category||''};
       stockCh[id]={batches};
     }
@@ -883,7 +908,11 @@ function viewReports(){
 async function loadRepData(from,to){
   const key=from+'|'+to;if(repData&&repKey===key)return repData;
   const snap=await S.db.collection('usage').where('date','>=',from).where('date','<=',to).get();
-  repData=snap.docs.map(d=>d.data());repKey=key;return repData;
+  repData=snap.docs.map(d=>d.data());
+  if(S.costs){const {data}=await supa.from('usage_costs').select('*').gte('usage_date',from).lte('usage_date',to);
+    const uc={};(data||[]).forEach(r=>uc[r.usage_date]=r.entries||{});
+    repData=repData.map(u=>{const c=uc[u.date];if(!c)return u;const en={};for(const[id,e]of Object.entries(u.entries||{}))en[id]={...e,...(c[id]||{})};return {...u,entries:en}})}
+  repKey=key;return repData;
 }
 function matchF(id,cat){const f=S.rep.filter;if(f==='all')return true;if(f.startsWith('cat:'))return (cat||(S.items[id]||{}).category||'Other')===f.slice(4);return id===f}
 function bucket(date){const g=S.rep.group;if(g==='day')return date;if(g==='week')return monday(date);return date.slice(0,7)}
@@ -955,8 +984,8 @@ function exportCSV(w){
 function exportOrders(){
   const list=S.orders.filter(o=>inPeriod(o.date||'',S.ordPeriod)&&(S.ordStatus==='all'||o.status===S.ordStatus));
   if(!list.length){toast('No orders to export.');return}
-  const rows=[['Order','Date','Status','Supplier','Item','Size','Pack','Cases','Singles','Ordered units','Received units','Short','Unit cost','Line cost']];
-  list.sort((a,b)=>(a.date||'').localeCompare(b.date||'')).forEach(o=>(o.lines||[]).forEach(l=>{const rec=o.status==='received';rows.push([o.po,o.date,statusName(o.status),o.supplier,l.name,l.size+l.unit,l.caseSize>1?'Case of '+l.caseSize:'Singles',l.caseSize>1?l.cases:'',l.caseSize>1?l.singles:l.qty,l.qty,rec?l.received:'',rec?Math.max(0,l.qty-l.received):'',(rec?l.rUnitCost:l.unitCost||0).toFixed(2),((rec?l.received:l.qty)*(rec?l.rUnitCost:l.unitCost||0)).toFixed(2)])}));
+  const rows=[['Order','Date','Status','Supplier','Item','Size','Pack','Cases','Singles','Ordered units','Received units','Short',...(S.costs?['Unit cost','Line cost']:[])]];
+  list.sort((a,b)=>(a.date||'').localeCompare(b.date||'')).forEach(o=>(o.lines||[]).forEach(l=>{const rec=o.status==='received';rows.push([o.po,o.date,statusName(o.status),o.supplier,l.name,l.size+l.unit,l.caseSize>1?'Case of '+l.caseSize:'Singles',l.caseSize>1?l.cases:'',l.caseSize>1?l.singles:l.qty,l.qty,rec?l.received:'',rec?Math.max(0,l.qty-l.received):'',...(S.costs?[(rec?l.rUnitCost:l.unitCost||0).toFixed(2),((rec?l.received:l.qty)*(rec?l.rUnitCost:l.unitCost||0)).toFixed(2)]:[])])}));
   saveFile(`shepherd-dog_orders_${S.ordPeriod}_${today()}.csv`,toCSV(rows));
 }
 

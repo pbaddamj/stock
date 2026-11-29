@@ -18,6 +18,7 @@ One sign-in covers both. Long-press the S&D icon on Android to jump straight to 
 - `setup-tasks.sql` – AIs table (run once)
 - `setup-events.sql` – AIs event categories, General as default (run once)
 - `setup-subtasks.sql` – AIs sub-tasks (run once)
+- `setup-costs.sql` – locks Stock cost prices to admins / people with "Cost prices" (run once, after setup-admin.sql; backs up first)
 - `setup-admin.sql` – admin mode: roles + per-app access enforced by database rules (run once, last)
 - `supabase/functions/admin-users/index.ts` – lets admins create/reset/remove logins (turn OFF "Verify JWT")
 - `setup-team.sql` – AIs team members + daily WhatsApp reminder schedule (run once, after deploying `reminders`)
