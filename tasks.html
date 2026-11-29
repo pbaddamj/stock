@@ -100,6 +100,20 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 .esub.done .stick{background:var(--green2);border-color:var(--green2)}
 .esub.done input{text-decoration:line-through;color:var(--muted)}
 .rv .subtxt{margin-top:6px;font-size:13px}
+.stars{display:inline-flex;gap:0;border:0;background:none;padding:0 2px;cursor:pointer;font-size:14px;line-height:1;letter-spacing:-1px}
+.stars .on{color:#e0a526}.stars .off{color:#d8d2c4}
+.starpick{display:flex;gap:6px;align-items:center}
+.starpick button{border:0;background:none;font-size:30px;line-height:1;cursor:pointer;padding:0 2px;color:#d8d2c4}
+.starpick button.on{color:#e0a526}
+.starpick span{font-size:13px;color:var(--ink2);margin-left:6px;font-weight:600}
+.bell{border:1px solid var(--line);background:#fff;border-radius:999px;padding:1px 8px;font-size:12px;cursor:pointer;line-height:1.6}
+.tm{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:6px}
+.tm .av{width:38px;height:38px;border-radius:50%;background:var(--greenSoft);color:var(--green);display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.tm .nm{font-weight:600}
+.okb{color:var(--green2);font-weight:600}.nob{color:#8a5a12;font-weight:600}
+.howto{background:#f6f3ec;border-radius:10px;padding:10px 12px;font-size:13px;color:var(--ink2);margin-top:10px}
+.howto ol{margin:6px 0 0;padding-left:18px;line-height:1.55}
+.choice{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .evpick{display:flex;flex-direction:column;gap:6px;margin-top:6px;max-height:55vh;overflow:auto}
 .evpick button{display:flex;justify-content:space-between;align-items:center;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:11px 12px;cursor:pointer;font-weight:600}
 .evpick button.cur{border-color:var(--green2);background:var(--greenSoft);color:var(--green)}
@@ -170,6 +184,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
     <a class="hbtn" href="./" title="S&amp;D home" aria-label="S&amp;D home" style="font-size:16px;padding:6px 10px">⌂</a>
     <h1>The Shepherd and Dog<small>Action items</small></h1>
     <span class="sync" id="sync" title="Sync status"></span>
+    <button class="hbtn" data-a="team" title="Team members" aria-label="Team members">👥 Team</button>
     <button class="hbtn" data-a="account" title="Account / sign out" aria-label="Account and sign out" style="padding:8px 10px">👤</button>
   </div>
   <div class="tabs">
@@ -239,7 +254,7 @@ const LIB={
 /* ================= state ================= */
 const S={tasks:[],loaded:false,userEmail:'',
   group:'list',status:'open',list:'all',owner:'all',q:'',quick:'',
-  lastImport:null,aiOk:null,exp:new Set(),cats:[],catsReady:false,catsMissing:false};
+  lastImport:null,aiOk:null,exp:new Set(),team:[],teamMissing:false,cats:[],catsReady:false,catsMissing:false};
 let banner='';
 const GEN='General';
 const catName=t=>(t&&t.list_name)||GEN;
@@ -257,7 +272,13 @@ function catSelect(attr,val,extra=''){
   const v=canonList(val);const names=lists();if(!names.some(n=>n===v))names.push(v);
   return `<select ${attr} ${extra}>${names.map(n=>`<option value="${esc(n)}" ${n===v?'selected':''}>${esc(n)}</option>`).join('')}<option value="__new">+ New event…</option></select>`;
 }
-const owners=()=>{const m={};S.tasks.forEach(t=>{if(t.owner){const k=normName(t.owner);m[k]=m[k]||t.owner}});return Object.values(m).sort((a,b)=>a.localeCompare(b))};
+const owners=()=>{const m={};S.team.forEach(p=>{if(p.name)m[normName(p.name)]=p.name});S.tasks.forEach(t=>{if(t.owner){const k=normName(t.owner);m[k]=m[k]||t.owner}});return Object.values(m).sort((a,b)=>a.localeCompare(b))};
+const memberOf=name=>S.team.find(p=>normName(p.name)===normName(name));
+const PRI={low:1,normal:2,high:3};const PRIK={1:'low',2:'normal',3:'high'};const PRIL={low:'Low',normal:'Normal',high:'High'};
+const priN=t=>PRI[t.priority]||2;
+const starsHtml=n=>`${'<span class="on">★</span>'.repeat(n)}${'<span class="off">★</span>'.repeat(3-n)}`;
+function normPhone(v){let p=String(v||'').replace(/[^\d+]/g,'');if(!p)return '';if(p.startsWith('00'))p='+'+p.slice(2);else if(p.startsWith('07'))p='+44'+p.slice(1);else if(p.startsWith('44'))p='+'+p;else if(!p.startsWith('+')&&p.length>=10)p='+'+p;return p}
+const waDigits=p=>String(p||'').replace(/\D/g,'');
 function canonOwner(o){o=String(o||'').trim().replace(/[.,;:]+$/,'');if(!o)return '';const k=normName(o);const hit=owners().find(x=>normName(x)===k);return hit||o}
 function canonList(l){l=String(l||'').trim();if(!l)return GEN;const k=normName(l);const hit=lists().find(x=>normName(x)===k);return hit||l}
 const knownList=l=>{const k=normName(l);return !!k&&lists().some(x=>normName(x)===k)};
@@ -284,7 +305,7 @@ async function loadTasks(){
     render();return}
   S.tasks=data||[];S.loaded=true;banner='';setSync('ok');refreshLists();refresh();
 }
-function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(()=>{loadTasks();loadCats()},200)}
+function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(()=>{loadTasks();loadCats();loadTeam()},200)}
 async function loadCats(){
   const {data,error}=await supa.from('task_categories').select('*').order('name');
   if(error){S.catsMissing=/does not exist|Could not find the table/i.test(error.message);console.warn(error.message);S.catsReady=true;refresh();return}
@@ -340,7 +361,7 @@ function filtered(){
     return true;
   });
 }
-function sortTasks(a){return a.sort((x,y)=>(x.status==='done')-(y.status==='done')||(x.due_date||'9999').localeCompare(y.due_date||'9999')||String(x.created_at).localeCompare(String(y.created_at)))}
+function sortTasks(a){return a.sort((x,y)=>(x.status==='done')-(y.status==='done')||priN(y)-priN(x)||(x.due_date||'9999').localeCompare(y.due_date||'9999')||String(x.created_at).localeCompare(String(y.created_at)))}
 function render(){
   ['list','owner','due'].forEach(g=>$('#tb-'+g).classList.toggle('on',S.group===g));
   let h=banner?`<div class="banner">${esc(banner)}</div>`:'';
@@ -399,10 +420,11 @@ function catChips(){
 function taskRow(t){
   const dc=dueClass(t);
   const meta=[];
+  meta.push(`<button class="stars" data-a="prio" title="Priority: ${PRIL[t.priority]||'Normal'} – tap to change" aria-label="Priority ${priN(t)} of 3">${starsHtml(priN(t))}</button>`);
   if(S.group!=='owner')meta.push(t.owner?`<span class="pill own">👤 ${esc(t.owner)}</span>`:`<span class="pill noown">No owner</span>`);
+  if(t.owner&&t.status!=='done')meta.push(`<button class="bell" data-a="remind" title="Send a WhatsApp reminder to ${esc(t.owner)}">🔔 Remind</button>`);
   if(t.due_date)meta.push(`<span class="pill ${dc}">${dc==='over'?'Overdue · ':''}${esc(nice(t.due_date))}</span>`);
   if(t.status==='doing')meta.push(`<span class="pill doing">In progress</span>`);
-  if(t.priority==='high')meta.push(`<span class="pill high">Urgent</span>`);
   if(S.group!=='list'&&S.list==='all')meta.push(`<span>${catName(t)===GEN?'📌':'🎉'} ${esc(catName(t))}</span>`);
   if(t.section&&S.group==='list')meta.push(`<span class="muted">${esc(t.section)}</span>`);
   const [d,n]=subCount(t);const exp=S.exp.has(t.id);
@@ -426,11 +448,116 @@ function taskRow(t){
 
 /* ================= sheets ================= */
 function openSheet(title,body,foot){
+  if(title!=='Team')sheetKind='';
   const sh=$('#sheet');
   sh.innerHTML=`<div class="shead"><div class="bar"><button class="hbtn" data-a="closeSheet">← Back</button><h2>${title}</h2></div></div><div class="sbody" id="sbody">${body}</div>${foot?`<div class="sfoot"><div class="bar" id="sfoot">${foot}</div></div>`:''}`;
   sh.classList.add('open');document.body.style.overflow='hidden';sh.scrollTop=0;
 }
 function closeSheet(){$('#sheet').classList.remove('open');$('#sheet').innerHTML='';document.body.style.overflow='';IMP=null;render()}
+
+/* ---------- team ---------- */
+async function loadTeam(){
+  const {data,error}=await supa.from('team_members').select('*').order('name');
+  if(error){S.teamMissing=/does not exist|Could not find the table/i.test(error.message);console.warn(error.message);return}
+  S.team=data||[];S.teamMissing=false;refreshLists();
+  if($('#sheet').classList.contains('open')&&sheetKind==='team')openTeam();
+}
+let sheetKind='';
+function openTeam(){
+  sheetKind='team';
+  let h=S.teamMissing?`<div class="banner">The Team table is not set up yet. Run <b>setup-team.sql</b> in Supabase once.</div>`:'';
+  h+=`<p class="ink2 small" style="margin:4px 2px 12px">Add everyone who owns tasks. The name must match the <b>Owner</b> on tasks. A WhatsApp number lets you send reminders; a CallMeBot key lets the app send them automatically.</p>`;
+  const extra=owners().filter(o=>!memberOf(o));
+  S.team.forEach(m=>{
+    const st=!m.phone?'<span class="nob">No WhatsApp number</span>':m.callmebot_key?'<span class="okb">✓ Auto reminders on</span>':'<span class="nob">Manual reminders only (no CallMeBot key)</span>';
+    h+=`<div class="tm"><div class="av">${esc((m.name||'?').trim().slice(0,1).toUpperCase())}</div><div class="grow" data-a="tmEdit" data-v="${m.id}" style="cursor:pointer"><div class="nm">${esc(m.name)}</div><div class="small ink2">${esc(m.phone||'')}${m.phone&&m.email?' · ':''}${esc(m.email||'')}</div><div class="small">${st}</div></div><button class="btn sm" data-a="tmEdit" data-v="${m.id}">Edit</button></div>`;
+  });
+  if(!S.team.length)h+=`<div class="empty">No team members yet.</div>`;
+  if(extra.length)h+=`<div class="grp"><h3>Owners on tasks not in the team yet</h3></div>`+extra.map(o=>`<div class="tm"><div class="av" style="background:#ecebe6;color:#777">${esc(o.slice(0,1).toUpperCase())}</div><div class="grow"><div class="nm">${esc(o)}</div><div class="small muted">No contact details</div></div><button class="btn sm primary" data-a="tmAdd" data-v="${esc(o)}">+ Add</button></div>`).join('');
+  openSheet('Team',h,`<span class="grow"></span><button class="btn primary" data-a="tmAdd" data-v="">+ Add team member</button>`);
+}
+const CMB_HELP=`<div class="howto"><b>Turn on automatic WhatsApp reminders (CallMeBot, free)</b> – the team member does this once on their own phone:
+  <ol><li>Open <a href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener">CallMeBot's WhatsApp page</a> and save the bot's phone number shown there in Contacts.</li>
+  <li>On WhatsApp, send it: <b>I allow callmebot to send me messages</b></li>
+  <li>The bot replies with an <b>APIKEY</b> – type that number into the box above.</li></ol>
+  Reminders then arrive from CallMeBot's WhatsApp number.</div>`;
+async function editMember(m){
+  const isNew=!m.id;let err='';
+  while(true){
+    const v=await modal(`<h3>${isNew?'Add team member':'Edit '+esc(m.name)}</h3>${err?`<p class="small" style="color:var(--red);font-weight:600">${esc(err)}</p>`:''}
+      <label class="fl">Name (as used for task owner)<input type="text" name="name" value="${esc(m.name||'')}" placeholder="e.g. Chintu"></label>
+      <label class="fl" style="margin-top:8px">WhatsApp number<input type="tel" name="phone" value="${esc(m.phone||'')}" placeholder="e.g. 07700 900123" style="border:1px solid var(--line);border-radius:9px;padding:8px 10px"></label>
+      <label class="fl" style="margin-top:8px">Email<input type="email" name="email" value="${esc(m.email||'')}" placeholder="optional"></label>
+      <label class="fl" style="margin-top:8px">CallMeBot key (for automatic reminders)<input type="text" name="key" value="${esc(m.callmebot_key||'')}" placeholder="optional – see below" inputmode="numeric"></label>
+      ${CMB_HELP}
+      ${isNew?'':`<label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px"><input type="checkbox" name="del" style="width:20px;height:20px;accent-color:#b23a32"> Remove from team</label>`}`,{ok:isNew?'Add':'Save'});
+    if(!v)return;
+    if(v.del){try{const {error}=await supa.from('team_members').delete().eq('id',m.id);if(error)throw error;S.team=S.team.filter(x=>x.id!==m.id);toast('Removed');openTeam()}catch(e){writeErr(e)}return}
+    const name=v.name.trim().replace(/\s+/g,' ');
+    if(!name){err='Please enter a name.';continue}
+    const dupe=S.team.find(x=>x.id!==m.id&&normName(x.name)===normName(name));if(dupe){err='Someone with that name is already in the team.';continue}
+    const phone=normPhone(v.phone);if(v.phone.trim()&&!/^\+\d{10,15}$/.test(phone)){err='That WhatsApp number doesn\'t look right – include the full number, e.g. 07700 900123 or +44 7700 900123.';continue}
+    const row={id:m.id||uid('m'),name,phone,email:v.email.trim(),callmebot_key:v.key.replace(/\s/g,''),updated_at:new Date().toISOString()};
+    try{
+      if(S.teamMissing)throw {message:'team_members does not exist'};
+      const {error}=await supa.from('team_members').upsert(row);if(error)throw error;
+      // keep task owners in step when a name changes
+      if(m.id&&m.name&&normName(m.name)!==normName(name)){const ids=S.tasks.filter(t=>normName(t.owner)===normName(m.name)).map(t=>t.id);if(ids.length){await supa.from('tasks').update({owner:name}).in('id',ids);S.tasks.forEach(t=>{if(ids.includes(t.id))t.owner=name})}}
+      const i=S.team.findIndex(x=>x.id===row.id);if(i>=0)S.team[i]=row;else S.team.push(row);refreshLists();
+      openTeam();
+      if(row.phone&&row.callmebot_key&&(isNew||row.callmebot_key!==m.callmebot_key||row.phone!==m.phone)){
+        if(await modal(`<h3>Send a test message?</h3><p class="ink2">Check automatic reminders work by sending a WhatsApp test to ${esc(name)}.</p>`,{ok:'Send test',cancel:'Not now'}))testMember(row);
+      }else toast('Saved');
+    }catch(e){if(/team_members/.test(e.message||''))toast('Run setup-team.sql in Supabase first.',5000);else writeErr(e)}
+    return;
+  }
+}
+async function callReminders(body){
+  const {data,error}=await supa.functions.invoke('reminders',{body});
+  if(error){let info=null;try{info=await error.context.json()}catch(_){}
+    if(error.name==='FunctionsFetchError'||(error.context&&error.context.status===404))return {error:'no_function'};
+    return {error:(info&&info.error)||error.message}}
+  return data||{};
+}
+async function testMember(m){
+  toast('Sending test…');const r=await callReminders({mode:'test',memberId:m.id});
+  if(r.ok)toast(`Test sent to ${m.name} ✓ – ask them to check WhatsApp`,5000);
+  else if(r.error==='no_function')toast('The reminders function is not set up yet in Supabase.',6000);
+  else toast('Test failed: '+r.error,7000);
+}
+
+/* ---------- reminders ---------- */
+function reminderText(t){
+  let s=`🔔 *Reminder – The Shepherd and Dog*\nHi ${t.owner}, a reminder about:\n\n• ${t.title}${priN(t)===3?' ⭐⭐⭐':''}${catName(t)!==GEN?` _(${catName(t)})_`:''}\n`;
+  subsOf(t).filter(x=>!x.done).forEach(x=>s+=`   ◦ ${x.title}\n`);
+  if(t.due_date)s+=`\nDue: ${niceLong(t.due_date)}`;
+  return (s+`\n\n– sent by ${S.userEmail}`).replace(/\n{3,}/g,'\n\n');
+}
+function choose(html,buttons){
+  return new Promise(res=>{const bg=document.createElement('div');bg.className='modalbg';
+    bg.innerHTML=`<div class="modal">${html}<div class="choice">${buttons.map(b=>`<button class="btn ${b.cls||''}" data-c="${b.v}" ${b.disabled?'disabled':''}>${b.label}</button>`).join('')}<button class="btn" data-c="">Cancel</button></div></div>`;
+    document.body.appendChild(bg);
+    bg.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b&&e.target!==bg)return;if(b&&b.disabled)return;const ta=bg.querySelector('textarea');const text=ta?ta.value:'';bg.remove();res(b&&b.dataset.c?{v:b.dataset.c,text}:null)});
+  });
+}
+async function remind(t){
+  if(!t||!t.owner)return;
+  const m=memberOf(t.owner);
+  if(!m||!m.phone){
+    const go=await modal(`<h3>No WhatsApp number for ${esc(t.owner)}</h3><p class="ink2">Add ${esc(t.owner)} to the Team with their WhatsApp number to send reminders.</p>`,{ok:'Add to Team'});
+    if(go)editMember(m||{name:t.owner});return;
+  }
+  const auto=!!m.callmebot_key;
+  const c=await choose(`<h3>Remind ${esc(m.name)}</h3><p class="small ink2" style="margin:0 0 6px">WhatsApp ${esc(m.phone)} – you can edit the message:</p><textarea rows="7" style="width:100%;font-size:14px">${esc(reminderText(t))}</textarea>${auto?'':'<p class="small muted">Automatic sending is off for this person (no CallMeBot key in Team).</p>'}`,
+    [{v:'auto',label:'🔔 Send now (automatic)',cls:'primary',disabled:!auto},{v:'wa',label:'💬 Open in my WhatsApp',cls:auto?'':'primary'}]);
+  if(!c)return;
+  if(c.v==='wa'){window.open(`https://wa.me/${waDigits(m.phone)}?text=`+encodeURIComponent(c.text),'_blank');return}
+  toast('Sending…');
+  const r=await callReminders({mode:'task',taskId:t.id,text:c.text});
+  if(r.ok){t.last_reminded_at=new Date().toISOString();toast(`Reminder sent to ${m.name} ✓`,4000)}
+  else if(r.error==='no_function'){toast('Automatic sending is not set up yet – opening WhatsApp instead.',4000);window.open(`https://wa.me/${waDigits(m.phone)}?text=`+encodeURIComponent(c.text),'_blank')}
+  else toast('Could not send: '+r.error,7000);
+}
 
 /* ---------- sub-tasks on the main list ---------- */
 async function updateSubs(t,subs,focusAdd){
@@ -535,7 +662,9 @@ function editTask(t){
     <div class="fl" style="margin-bottom:12px">Sub-tasks <span class="muted" style="font-weight:400">– the task completes itself when every sub-task is ticked</span><div id="esubs" style="margin-top:4px"></div></div>
     <label class="fl" style="margin-bottom:12px">Details / notes<textarea data-e="details" rows="3" placeholder="Extra info, quantities, updates…">${esc(E.details)}</textarea></label>
     <div class="fl" style="margin-bottom:12px">Status ${seg('status',[['open','To do'],['doing','In progress'],['done','Done']])}</div>
-    <div class="fl" style="margin-bottom:12px">Priority ${seg('priority',[['low','Low'],['normal','Normal'],['high','Urgent']])}</div>
+    <div class="fl" style="margin-bottom:12px">Priority<div class="starpick" id="epri">${[1,2,3].map(n=>`<button class="${n<=priN(E)?'on':''}" data-a="epri" data-v="${n}" aria-label="${n} star${n>1?'s':''}">★</button>`).join('')}<span>${PRIL[E.priority]||'Normal'}</span></div></div>
+    ${E.isNew||!E.owner?'':`<button class="btn" data-a="remindE" style="margin-bottom:12px">🔔 Send WhatsApp reminder to ${esc(E.owner)}</button>`}
+    ${E.last_reminded_at?`<p class="small muted" style="margin-top:-6px">Last reminder sent ${new Date(E.last_reminded_at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}</p>`:''}
     ${E.isNew?'':`<p class="small muted">Source: ${esc(E.source||'–')}${E.created_by?' · added by '+esc(E.created_by):''}${E.created_at?' · '+new Date(E.created_at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):''}</p>`}`;
   const foot=`<span class="grow"></span>${E.isNew?'':`<button class="btn danger" data-a="delTask">Delete</button>`}<button class="btn primary" data-a="saveEdit">Save</button>`;
   E.subtasks=subsOf(E).map(x=>({...x}));
@@ -896,6 +1025,8 @@ function ownerText(o){
 }
 async function shareOwner(o){
   const text=ownerText(o);
+  const m=memberOf(o);
+  if(m&&m.phone){window.open(`https://wa.me/${waDigits(m.phone)}?text=`+encodeURIComponent(text),'_blank');return}
   if(navigator.share){try{await navigator.share({text});return}catch(e){if(e.name==='AbortError')return}}
   window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');
 }
@@ -937,6 +1068,14 @@ const A={
   subTick:el=>{const t=taskOfEl(el);const sid=el.closest('.sub').dataset.sid;updateSubs(t,subsOf(t).map(x=>x.id===sid?{...x,done:!x.done}:x))},
   subAdd:el=>subAddFrom(el),
   subEdit:el=>subEdit(el),
+  team:()=>openTeam(),
+  tmEdit:el=>editMember(S.team.find(x=>x.id===el.dataset.v)),
+  tmAdd:el=>editMember({name:el.dataset.v||''}),
+  remind:el=>remind(taskOfEl(el)),
+  remindE:()=>remind(S.tasks.find(x=>x.id===E.id)||E),
+  prio:async el=>{const t=taskOfEl(el);const n=priN(t)%3+1;const prev=t.priority;
+    try{await saveTask({...t,priority:PRIK[n]});render();toast(`Priority: ${PRIL[PRIK[n]]} ${'★'.repeat(n)}`,2500,{label:'Undo',run:async()=>{try{await saveTask({...S.tasks.find(x=>x.id===t.id),priority:prev});render()}catch(e){writeErr(e)}}})}catch(e){writeErr(e)}},
+  epri:el=>{const n=+el.dataset.v;E.priority=PRIK[n];document.querySelectorAll('#epri button').forEach(b=>b.classList.toggle('on',+b.dataset.v<=n));document.querySelector('#epri span').textContent=PRIL[E.priority]},
   moveTask:el=>moveTask(S.tasks.find(x=>x.id===el.closest('.task').dataset.id)),
   edit:el=>editTask(S.tasks.find(x=>x.id===el.closest('.task').dataset.id)),
   newTask:()=>editTask(null),
@@ -1027,8 +1166,8 @@ async function boot(){
   supa.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.reload()});
   render();
   setTimeout(()=>{if(!S.loaded&&!banner)setSync('warn')},8000);
-  await Promise.all([loadTasks(),loadCats()]);
-  supa.channel('tasks-db').on('postgres_changes',{event:'*',schema:'public',table:'tasks'},scheduleReload).on('postgres_changes',{event:'*',schema:'public',table:'task_categories'},scheduleReload).subscribe();
+  await Promise.all([loadTasks(),loadCats(),loadTeam()]);
+  supa.channel('tasks-db').on('postgres_changes',{event:'*',schema:'public',table:'tasks'},scheduleReload).on('postgres_changes',{event:'*',schema:'public',table:'task_categories'},scheduleReload).on('postgres_changes',{event:'*',schema:'public',table:'team_members'},scheduleReload).subscribe();
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleReload()});
   window.addEventListener('online',scheduleReload);
   setInterval(()=>{if(!S.loaded)loadTasks()},15000);

@@ -17,6 +17,8 @@ One sign-in covers both. Long-press the S&D icon on Android to jump straight to 
 - `setup-tasks.sql` – AIs table (run once)
 - `setup-events.sql` – AIs event categories, General as default (run once)
 - `setup-subtasks.sql` – AIs sub-tasks (run once)
+- `setup-team.sql` – AIs team members + daily WhatsApp reminder schedule (run once, after deploying `reminders`)
+- `supabase/functions/reminders/index.ts` – sends WhatsApp reminders via CallMeBot (turn OFF "Verify JWT" for this function)
 - `supabase/functions/scan-tasks/index.ts` – reads photos/PDFs of task lists with AI (key kept on the server)
 
 ## One-time setup for AIs
