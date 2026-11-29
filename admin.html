@@ -44,6 +44,13 @@ input[type=text],input[type=email],input[type=tel],input[type=search],select{bor
 .sw.on{border-color:#c6d8c6;background:var(--greenSoft);color:var(--green)}
 .sw.on i{background:var(--green2)}.sw.on i::after{left:16px}
 .sw.dis{opacity:.6;cursor:default}
+.apps{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.appacc{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:#fbf9f3}
+.appacc .feats{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0 22px;padding-left:12px;border-left:2px solid var(--line)}
+.appacc .feats .sw{font-size:13px;padding:3px 10px 3px 4px;font-weight:500}
+.appacc .feats .sw i{width:28px;height:16px}.appacc .feats .sw i::after{width:12px;height:12px}.appacc .feats .sw.on i::after{left:14px}
+.appacc.off .feats{opacity:.45}
+.fnote{font-size:12px;color:var(--muted);margin:6px 0 0 34px}
 .login{font-size:13px;margin-top:8px;color:var(--ink2)}
 .login b{color:var(--green2)}
 .login .no{color:var(--amber);font-weight:600}
@@ -95,6 +102,14 @@ function modal(html,{ok='OK',cancel='Cancel',danger=false}={}){return new Promis
 const ago=iso=>{if(!iso)return 'never';const d=(Date.now()-Date.parse(iso))/864e5;if(d<1)return 'today';if(d<2)return 'yesterday';if(d<30)return Math.floor(d)+' days ago';return new Date(iso).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})};
 function genPass(){const w=['Shepherd','Langham','Collie','Meadow','Barley','Hops','Cider','Garden','Fennel','Saffron'];const a=new Uint32Array(2);crypto.getRandomValues(a);return w[a[0]%w.length]+'-'+String(1000+a[1]%9000)}
 
+/* Apps and the features inside each app. Add new apps/features here: a feature only works
+   when its app is switched on, and the database enforces the same rule. */
+const APPS=[
+  {col:'can_stock',name:'Stock',desc:'Drinks orders & stock',features:[
+    {col:'can_see_costs',name:'£ Cost prices',desc:'Supplier/cost prices, stock value at cost, profit reports. Off: they can still create orders, count deliveries in and enter daily sales.'}]},
+  {col:'can_tasks',name:'AIs',desc:'Action items',features:[]},
+];
+const featKnown=f=>S.team.some(m=>f.col in m);
 const S={me:null,myEmail:'',team:[],logins:null,loginsErr:'',q:''};
 
 async function fn(body){
@@ -120,19 +135,21 @@ const isMe=m=>m.email&&m.email.toLowerCase()===S.myEmail;
 function render(){
   let h=S.loginsErr?`<div class="banner">${esc(S.loginsErr)}</div>`:'';
   h+=`<div class="toolbar"><input type="search" placeholder="Search team…" value="${esc(S.q)}" data-k="q" style="flex:1;min-width:160px"><button class="btn primary" data-a="add">+ Add team member</button></div>
-  <p class="small ink2" style="margin:0 2px 12px">Switch <b>Stock</b> and <b>AIs</b> on or off for each person, and whether they can see <b>£ cost prices</b> in Stock. Admins always have both apps and can open this page. People need an <b>email and a login</b> to sign in; owners without a login can still receive WhatsApp reminders.</p>`;
+  <p class="small ink2" style="margin:0 2px 12px">Switch each <b>app</b> on or off for each person, then the <b>features</b> inside it (e.g. £ Cost prices in Stock). Turning an app off turns its features off. Admins always have both apps and can open this page. People need an <b>email and a login</b> to sign in; owners without a login can still receive WhatsApp reminders.</p>`;
   const q=S.q.trim().toLowerCase();
   const list=S.team.filter(m=>!q||(m.name+' '+m.email+' '+m.phone).toLowerCase().includes(q)).sort((a,b)=>(b.role==='admin')-(a.role==='admin')||a.name.localeCompare(b.name));
   if(!list.length)h+=`<div class="empty">No team members${q?' match':''}.</div>`;
   for(const m of list){
     const L=loginOf(m);const adm=m.role==='admin';
-    const sw=(k,label)=>{const on=adm||m[k];return `<span class="sw ${on?'on':''} ${adm?'dis':''}" data-a="${adm?'':'toggle'}" data-id="${m.id}" data-k="${k}" role="switch" aria-checked="${on}"><i></i>${label}</span>`};
+    const sw=(k,label,dis)=>{const on=adm||(!dis&&m[k]);return `<span class="sw ${on?'on':''} ${adm||dis?'dis':''}" data-a="${adm||dis?'':'toggle'}" data-id="${m.id}" data-k="${k}" role="switch" aria-checked="${on}"><i></i>${label}</span>`};
+    const acc=APPS.map(a=>{const appOn=adm||m[a.col];const fs=a.features.filter(featKnown);
+      return `<div class="appacc ${appOn?'':'off'}">${sw(a.col,a.name)}${fs.length?`<div class="feats">${fs.map(f=>sw(f.col,f.name,!appOn)).join('')}</div>`:''}</div>`}).join('');
     const login=!m.email?`<span class="no">No email – can't sign in</span>`:S.logins===null?`<span class="muted">Login status unknown</span>`:L?`🔑 <b>Has login</b> · last signed in ${ago(L.last_sign_in_at)}`:`<span class="no">No login yet</span> – tap Edit to create one`;
     h+=`<div class="mem"><div class="top"><div class="av">${esc((m.name||'?').slice(0,1).toUpperCase())}</div>
       <div class="grow"><div class="nm">${esc(m.name)}${adm?'<span class="pill admin">ADMIN</span>':''}${isMe(m)?'<span class="pill you">YOU</span>':''}</div>
       <div class="small ink2">${esc(m.email||'no email')}${m.phone?' · '+esc(m.phone):''}</div></div>
       <button class="btn sm" data-a="edit" data-id="${m.id}">Edit</button></div>
-      <div class="acc">${sw('can_stock','Stock')}${sw('can_tasks','AIs')}${S.hasCostCol?sw('can_see_costs','£ Cost prices'):''}${adm?'<span class="small muted">Admins have everything</span>':''}</div>
+      <div class="apps">${acc}</div>${adm?'<div class="small muted" style="margin-top:6px">Admins have every app and feature</div>':''}
       <div class="login">${login}</div></div>`;
   }
   $('#view').innerHTML=h;
@@ -140,9 +157,14 @@ function render(){
 
 async function toggle(el){
   const m=S.team.find(x=>x.id===el.dataset.id);const k=el.dataset.k;const v=!m[k];
-  const {error}=await supa.from('team_members').update({[k]:v,updated_at:new Date().toISOString()}).eq('id',m.id);
+  const patch={[k]:v,updated_at:new Date().toISOString()};
+  const app=APPS.find(a=>a.col===k);
+  if(app&&!v)app.features.filter(featKnown).forEach(f=>patch[f.col]=false); // app off = all its features off
+  const {error}=await supa.from('team_members').update(patch).eq('id',m.id);
   if(error){toast('Could not save: '+error.message,5000);return}
-  m[k]=v;render();toast(`${m.name}: ${{can_stock:'Stock',can_tasks:'AIs',can_see_costs:'Cost prices'}[k]} ${v?'on':'off'}`);
+  Object.assign(m,patch);render();
+  const label=app?app.name:(APPS.flatMap(a=>a.features).find(f=>f.col===k)||{}).name;
+  toast(`${m.name}: ${label} ${v?'on':'off'}${app&&!v&&app.features.some(featKnown)?' (and its features)':''}`);
 }
 
 /* ---------- edit / add ---------- */
@@ -154,7 +176,7 @@ function openEdit(m){
 }
 function drawEdit(){
   const L=E.isNew?null:loginOf(E);const me=isMe(E);
-  const sw=(k,label)=>{const on=E.role==='admin'||E[k];return `<span class="sw ${on?'on':''} ${E.role==='admin'?'dis':''}" data-a="${E.role==='admin'?'':'eToggle'}" data-k="${k}"><i></i>${label}</span>`};
+  const sw=(k,label,dis)=>{const on=E.role==='admin'||(!dis&&E[k]);return `<span class="sw ${on?'on':''} ${E.role==='admin'||dis?'dis':''}" data-a="${E.role==='admin'||dis?'':'eToggle'}" data-k="${k}"><i></i>${label}</span>`};
   let login='';
   if(E.isNew){
     login=`<label class="sw ${E.makeLogin?'on':''}" data-a="eMakeLogin"><i></i>Create a login so they can sign in</label>
@@ -177,8 +199,8 @@ function drawEdit(){
       <div class="sec"><h3>Role</h3>
         <div class="seg">${[['staff','Staff'],['admin','Admin']].map(([v,l])=>`<button class="${E.role===v?'on':''}" data-a="eRole" data-v="${v}" ${me?'disabled':''}>${l}</button>`).join('')}</div>
         <p class="small muted" style="margin:8px 0 0">${me?'You can\'t change your own role.':'Admins can use both apps and manage the team, access and logins.'}</p></div>
-      <div class="sec"><h3>App access</h3><div class="acc" style="margin:0">${sw('can_stock','Stock – drinks orders & stock')}${sw('can_tasks','AIs – action items')}</div></div>
-      ${S.hasCostCol?`<div class="sec"><h3>Inside Stock</h3><div class="acc" style="margin:0">${sw('can_see_costs','£ See cost prices')}</div><p class="small muted" style="margin:8px 0 0">Off: they can still create orders, count deliveries in and enter daily sales, but never see supplier/cost prices, stock value at cost or profit reports.</p></div>`:''}
+      <div class="sec"><h3>Apps &amp; features</h3>${E.role==='admin'?'<p class="small muted" style="margin:0 0 8px">Admins have every app and feature.</p>':''}<div class="apps" style="margin:0">${APPS.map(a=>{const appOn=E.role==='admin'||E[a.col];const fs=a.features.filter(featKnown);
+        return `<div class="appacc ${appOn?'':'off'}">${sw(a.col,a.name+' – '+a.desc)}${fs.length?`<div class="feats">${fs.map(f=>sw(f.col,f.name,!appOn)).join('')}</div>${fs.map(f=>`<p class="fnote">${esc(f.name)}: ${esc(f.desc)}</p>`).join('')}`:''}</div>`}).join('')}</div></div>
       <div class="sec"><h3>Login</h3>${login}</div>
       ${E.isNew||me?'':`<div class="sec"><h3>Remove</h3><button class="btn danger" data-a="delMember">Remove ${esc(E.name)} from the team</button><p class="small muted" style="margin:8px 0 0">Their tasks stay. Their login is removed too, so they can no longer sign in.</p></div>`}
     </div>
@@ -206,7 +228,8 @@ async function save(){
   if(E.isNew&&E.makeLogin&&String(E.pass).length<8){toast('Password must be at least 8 characters');return}
   const old=S.team.find(x=>x.id===E.id);
   if(old&&old.role==='admin'&&E.role!=='admin'&&admins().length<2){toast('There must be at least one admin');return}
-  const row={id:E.id,name,email,phone,callmebot_key:String(E.callmebot_key||'').replace(/\s/g,''),role:E.role,can_stock:!!E.can_stock,can_tasks:!!E.can_tasks,...(S.hasCostCol?{can_see_costs:!!E.can_see_costs}:{}),updated_at:new Date().toISOString()};
+  const row={id:E.id,name,email,phone,callmebot_key:String(E.callmebot_key||'').replace(/\s/g,''),role:E.role,can_stock:!!E.can_stock,can_tasks:!!E.can_tasks,updated_at:new Date().toISOString()};
+  APPS.forEach(a=>a.features.filter(featKnown).forEach(f=>row[f.col]=!!(E[a.col]&&E[f.col])));
   const btn=document.querySelector('[data-a=save]');btn.disabled=true;btn.textContent='Saving…';
   // login email follows the team email
   if(old&&old.email&&email&&old.email.toLowerCase()!==email&&loginOf(old)){
@@ -229,7 +252,7 @@ const A={
   toggle:el=>toggle(el),
   close:()=>closeEdit(),
   save:()=>save(),
-  eToggle:el=>{E[el.dataset.k]=!E[el.dataset.k];drawEdit()},
+  eToggle:el=>{const k=el.dataset.k;E[k]=!E[k];const app=APPS.find(a=>a.col===k);if(app&&!E[k])app.features.forEach(f=>{if(f.col in E)E[f.col]=false});drawEdit()},
   eRole:el=>{if(el.disabled)return;E.role=el.dataset.v;drawEdit()},
   eMakeLogin:()=>{E.makeLogin=!E.makeLogin;drawEdit()},
   newPass:()=>{E.pass=genPass();drawEdit()},
