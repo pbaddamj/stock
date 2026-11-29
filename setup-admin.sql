@@ -32,6 +32,18 @@ begin
   end if;
 end $$;
 
+-- one email = one person: if an email is on more than one entry, keep the most complete
+-- entry (admin, then with WhatsApp number / CallMeBot key, then oldest) and clear it on the others
+with ranked as (
+  select id, row_number() over (
+           partition by lower(email)
+           order by (role = 'admin') desc, (coalesce(phone,'') <> '') desc, (coalesce(callmebot_key,'') <> '') desc, created_at
+         ) as rn
+  from public.team_members where coalesce(email,'') <> ''
+)
+update public.team_members set email = '', role = 'staff'
+  where id in (select id from ranked where rn > 1);
+
 create unique index if not exists team_members_email_uq on public.team_members (lower(email)) where email <> '';
 
 -- 2. Helper functions used by the security rules and the apps ---------------------------
