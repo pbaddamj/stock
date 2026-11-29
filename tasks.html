@@ -67,13 +67,19 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 .stat.red b{color:var(--red)}
 .grp{display:flex;align-items:center;gap:8px;margin:18px 2px 6px}
 .grp h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink2);margin:0;font-weight:700;flex:1}
-.task{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:6px;align-items:start}
+.task{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:6px;align-items:start}
 .task .tick{grid-row:1/3;width:28px;height:28px;border-radius:50%;border:2px solid #b9b2a2;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px;color:#fff;margin-top:1px;padding:0}
 .task.done .tick{background:var(--green2);border-color:var(--green2)}
 .task.doing .tick{border-color:var(--blue);box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 14px var(--blueSoft)}
-.task .tt{font-weight:600;cursor:pointer}
+.task .tt{grid-column:2;grid-row:1;font-weight:600;cursor:pointer}
 .task.done .tt{text-decoration:line-through;color:var(--muted);font-weight:500}
-.task .meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer;font-size:12px;color:var(--ink2)}
+.task .meta{grid-column:2;display:flex;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer;font-size:12px;color:var(--ink2)}
+.task .mv{grid-column:3;grid-row:1/3;border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 8px;font-size:12px;font-weight:600;color:var(--green);cursor:pointer;white-space:nowrap;align-self:start}
+.evpick{display:flex;flex-direction:column;gap:6px;margin-top:6px;max-height:55vh;overflow:auto}
+.evpick button{display:flex;justify-content:space-between;align-items:center;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:11px 12px;cursor:pointer;font-weight:600}
+.evpick button.cur{border-color:var(--green2);background:var(--greenSoft);color:var(--green)}
+.evpick button.new{border-style:dashed;color:var(--green)}
+.evpick small{font-weight:500;color:var(--muted)}
 .task .det{grid-column:2;font-size:13px;color:var(--ink2);white-space:pre-line;cursor:pointer}
 .sheet{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;display:none}
 .sheet.open{display:block}
@@ -362,6 +368,7 @@ function taskRow(t){
   if(t.section&&S.group==='list')meta.push(`<span class="muted">${esc(t.section)}</span>`);
   return `<div class="task ${t.status}" data-id="${t.id}">
     <button class="tick" data-a="tick" aria-label="Mark done">${t.status==='done'?'✓':''}</button>
+    <button class="mv" data-a="moveTask" title="Move to another event" aria-label="Move to another event">⇄ Move</button>
     <div class="tt" data-a="edit">${esc(t.title)}</div>
     <div class="meta" data-a="edit">${meta.join('')}</div>
     ${t.details?`<div class="det" data-a="edit">${esc(t.details)}</div>`:''}
@@ -375,6 +382,26 @@ function openSheet(title,body,foot){
   sh.classList.add('open');document.body.style.overflow='hidden';sh.scrollTop=0;
 }
 function closeSheet(){$('#sheet').classList.remove('open');$('#sheet').innerHTML='';document.body.style.overflow='';IMP=null;render()}
+
+/* ---------- move a task to another event ---------- */
+function pickEvent(current,title){
+  return new Promise(res=>{
+    const bg=document.createElement('div');bg.className='modalbg';
+    const opts=catsAll().map(c=>`<button class="${normName(c.name)===normName(current)?'cur':''}" data-pick="${esc(c.name)}"><span>${c.general?'📌':'🎉'} ${esc(c.name)}</span><small>${normName(c.name)===normName(current)?'current':(c.event_date?esc(nice(c.event_date)):'')}</small></button>`).join('');
+    bg.innerHTML=`<div class="modal"><h3>Move to event</h3><p class="ink2 small" style="margin:0">${esc(title)}</p><div class="evpick">${opts}<button class="new" data-pick="__new">+ New event…</button></div><div class="acts"><button class="btn" data-pick="">Cancel</button></div></div>`;
+    document.body.appendChild(bg);
+    bg.addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(!b&&e.target!==bg)return;bg.remove();res(b?b.dataset.pick:'')});
+  });
+}
+async function moveTask(t){
+  let to=await pickEvent(catName(t),t.title);if(!to)return;
+  if(to==='__new'){to=await newEvent();if(!to)return}
+  if(normName(to)===normName(catName(t)))return;
+  const from=catName(t);
+  try{await saveTask({...t,list_name:to});render();
+    toast(`Moved to ${to}`,4000,{label:'Undo',run:async()=>{try{await saveTask({...S.tasks.find(x=>x.id===t.id),list_name:from});render()}catch(e){writeErr(e)}}})}
+  catch(e){writeErr(e)}
+}
 
 /* ---------- events manager ---------- */
 function openEvents(){
@@ -805,6 +832,7 @@ const A={
   tick:async el=>{const t=S.tasks.find(x=>x.id===el.closest('.task').dataset.id);if(!t)return;const prev=t.status;
     const n={...t,status:t.status==='done'?'open':'done'};
     try{await saveTask(n);render();if(n.status==='done')toast('Done ✓',3500,{label:'Undo',run:async()=>{try{await saveTask({...n,status:prev});render()}catch(e){writeErr(e)}}})}catch(e){writeErr(e)}},
+  moveTask:el=>moveTask(S.tasks.find(x=>x.id===el.closest('.task').dataset.id)),
   edit:el=>editTask(S.tasks.find(x=>x.id===el.closest('.task').dataset.id)),
   newTask:()=>editTask(null),
   eseg:el=>{E[el.dataset.k]=el.dataset.v;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el))},
