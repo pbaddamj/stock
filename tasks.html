@@ -107,6 +107,14 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 .rv .rf2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
 .rv .note{font-size:12px;color:#8a5a12;margin-top:4px}
 @media (max-width:620px){.rv .rf{grid-template-columns:1fr 1fr}.rv .rf .t{grid-column:1/3}.summary{grid-template-columns:repeat(2,1fr)}}
+.catbar{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;margin-top:12px;scrollbar-width:none}
+.catbar::-webkit-scrollbar{display:none}
+.catbar .chip{display:flex;align-items:center;gap:6px;padding:7px 12px;font-size:14px;font-weight:500}
+.catbar .chip .n{font-size:11px;font-weight:700;background:rgba(0,0,0,.08);border-radius:99px;padding:1px 7px}
+.catbar .chip.on .n{background:rgba(255,255,255,.22)}
+.catbar .chip.add{border-style:dashed;color:var(--green);font-weight:600}
+.ev{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:6px}
+.ev .nm{font-weight:600}
 .banner{background:var(--amberSoft);border:1px solid #efd7a8;color:#6d4a10;border-radius:var(--r);padding:10px 12px;margin:12px 0;font-size:14px}
 .banner.ok{background:var(--greenSoft);border-color:#c6d8c6;color:var(--green)}
 .prog{height:6px;background:#e9e4d8;border-radius:99px;overflow:hidden;margin:10px 0}
@@ -134,7 +142,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
     <button class="hbtn" data-a="account" title="Account / sign out" aria-label="Account and sign out" style="padding:8px 10px">👤</button>
   </div>
   <div class="tabs">
-    <button data-a="group" data-v="list" id="tb-list">By list</button>
+    <button data-a="group" data-v="list" id="tb-list">By event</button>
     <button data-a="group" data-v="owner" id="tb-owner">By owner</button>
     <button data-a="group" data-v="due" id="tb-due">By date</button>
   </div>
@@ -199,12 +207,28 @@ const LIB={
 /* ================= state ================= */
 const S={tasks:[],loaded:false,userEmail:'',
   group:'list',status:'open',list:'all',owner:'all',q:'',quick:'',
-  lastImport:null,aiOk:null};
+  lastImport:null,aiOk:null,cats:[],catsReady:false,catsMissing:false};
 let banner='';
-const lists=()=>[...new Set(S.tasks.map(t=>t.list_name).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+const GEN='General';
+const catName=t=>(t&&t.list_name)||GEN;
+function catsAll(){ // General first, then dated events (soonest first), then undated A-Z
+  const m=new Map();m.set(normName(GEN),{id:'general',name:GEN,general:true});
+  const live=S.cats.filter(c=>!c.archived&&normName(c.name)!==normName(GEN))
+    .sort((a,b)=>(a.event_date||'9999').localeCompare(b.event_date||'9999')||a.name.localeCompare(b.name));
+  live.forEach(c=>m.set(normName(c.name),c));
+  S.tasks.forEach(t=>{const n=catName(t);if(!m.has(normName(n)))m.set(normName(n),{name:n,orphan:true})});
+  return [...m.values()];
+}
+const lists=()=>catsAll().map(c=>c.name);
+const catOf=n=>catsAll().find(c=>normName(c.name)===normName(n));
+function catSelect(attr,val,extra=''){
+  const v=canonList(val);const names=lists();if(!names.some(n=>n===v))names.push(v);
+  return `<select ${attr} ${extra}>${names.map(n=>`<option value="${esc(n)}" ${n===v?'selected':''}>${esc(n)}</option>`).join('')}<option value="__new">+ New event…</option></select>`;
+}
 const owners=()=>{const m={};S.tasks.forEach(t=>{if(t.owner){const k=normName(t.owner);m[k]=m[k]||t.owner}});return Object.values(m).sort((a,b)=>a.localeCompare(b))};
 function canonOwner(o){o=String(o||'').trim().replace(/[.,;:]+$/,'');if(!o)return '';const k=normName(o);const hit=owners().find(x=>normName(x)===k);return hit||o}
-function canonList(l){l=String(l||'').trim();if(!l)return '';const k=normName(l);const hit=lists().find(x=>normName(x)===k);return hit||l}
+function canonList(l){l=String(l||'').trim();if(!l)return GEN;const k=normName(l);const hit=lists().find(x=>normName(x)===k);return hit||l}
+const knownList=l=>{const k=normName(l);return !!k&&lists().some(x=>normName(x)===k)};
 function dueClass(t){if(!t.due_date||t.status==='done')return 'due';const td=today();if(t.due_date<td)return 'over';if(t.due_date<=addDays(td,2))return 'soon';return 'due'}
 
 /* ================= data ================= */
@@ -217,7 +241,24 @@ async function loadTasks(){
     render();return}
   S.tasks=data||[];S.loaded=true;banner='';setSync('ok');refreshLists();refresh();
 }
-function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(loadTasks,200)}
+function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(()=>{loadTasks();loadCats()},200)}
+async function loadCats(){
+  const {data,error}=await supa.from('task_categories').select('*').order('name');
+  if(error){S.catsMissing=/does not exist|Could not find the table/i.test(error.message);console.warn(error.message);S.catsReady=true;refresh();return}
+  S.cats=data||[];S.catsMissing=false;S.catsReady=true;refreshLists();refresh();
+}
+async function saveCat(c){
+  if(S.catsMissing){toast('Events table not set up yet – run setup-events.sql in Supabase.',6000);throw {message:'no table',silent:true}}
+  const row={...c,updated_at:new Date().toISOString()};row.event_date=isoDate(row.event_date)||null;delete row.orphan;delete row.general;
+  const {error}=await supa.from('task_categories').upsert(row);if(error)throw error;
+  const i=S.cats.findIndex(x=>x.id===row.id);if(i>=0)S.cats[i]=row;else S.cats.push(row);refreshLists();return row;
+}
+async function newEvent(){
+  const v=await modal(`<h3>New event</h3><label class="fl">Event name<input type="text" name="name" placeholder="e.g. Christmas Day 2026"></label><label class="fl" style="margin-top:8px">Event date (optional)<input type="date" name="date"></label>`,{ok:'Create event'});
+  if(!v)return null;const name=v.name.trim().replace(/\s+/g,' ');if(!name)return null;
+  if(knownList(name)){toast('That event already exists');return canonList(name)}
+  try{const c=await saveCat({id:uid('c'),name,event_date:v.date||null,archived:false});toast('Event created');return c.name}catch(e){if(!e.silent)writeErr(e);return null}
+}
 function refreshLists(){
   $('#dl-owners').innerHTML=owners().map(o=>`<option value="${esc(o)}">`).join('');
   $('#dl-lists').innerHTML=lists().map(o=>`<option value="${esc(o)}">`).join('');
@@ -245,12 +286,12 @@ function filtered(){
   return S.tasks.filter(t=>{
     if(S.status==='open'&&t.status==='done')return false;
     if(S.status==='done'&&t.status!=='done')return false;
-    if(S.list!=='all'&&(t.list_name||'')!==S.list)return false;
+    if(S.list!=='all'&&normName(catName(t))!==normName(S.list))return false;
     if(S.owner!=='all'&&normName(t.owner)!==normName(S.owner==='__none'?'':S.owner))return false;
     if(S.quick==='over'&&!(t.due_date&&t.due_date<td&&t.status!=='done'))return false;
     if(S.quick==='week'&&!(t.due_date&&t.due_date>=td&&t.due_date<=addDays(td,7)&&t.status!=='done'))return false;
     if(S.quick==='noown'&&(t.owner||t.status==='done'))return false;
-    if(q&&!(t.title+' '+t.details+' '+t.owner+' '+t.list_name+' '+t.section).toLowerCase().includes(q))return false;
+    if(q&&!(t.title+' '+t.details+' '+t.owner+' '+catName(t)+' '+t.section).toLowerCase().includes(q))return false;
     return true;
   });
 }
@@ -268,10 +309,10 @@ function render(){
     <button class="btn primary big" data-a="openImport" style="flex:1;min-width:200px">📷 Scan / import tasks</button>
     <button class="btn big" data-a="newTask">+ Add</button>
   </div>
+  <div class="catbar">${catChips()}</div>
   <div class="summary">${st('',open.length,'Open')}${st('over',over,'Overdue',over?'red':'')}${st('week',week,'Due in 7 days')}${st('noown',noown,'No owner')}</div>
   <div class="toolbar">
     <input type="search" placeholder="Search tasks…" value="${esc(S.q)}" data-k="q" style="flex:1;min-width:150px">
-    <select data-k="list"><option value="all">All lists</option>${lists().map(l=>`<option ${S.list===l?'selected':''} value="${esc(l)}">${esc(l)}</option>`).join('')}${S.tasks.some(t=>!t.list_name)?`<option value="" ${S.list===''?'selected':''}>(No list)</option>`:''}</select>
     <select data-k="owner"><option value="all">Everyone</option>${owners().map(o=>`<option ${S.owner===o?'selected':''} value="${esc(o)}">${esc(o)}</option>`).join('')}<option value="__none" ${S.owner==='__none'?'selected':''}>No owner</option></select>
   </div>
   <div class="toolbar" style="margin-top:0">
@@ -289,19 +330,26 @@ function render(){
     const key=t=>{
       if(S.group==='owner')return t.owner?canonOwner(t.owner):'Unassigned';
       if(S.group==='due'){if(t.status==='done')return '6|Done';if(!t.due_date)return '5|No date';if(t.due_date<td)return '0|Overdue';if(t.due_date===td)return '1|Today';if(t.due_date<=addDays(td,7))return '2|Next 7 days';return '3|Later'}
-      return t.list_name||'No list';
+      return catName(t);
     };
     list.forEach(t=>{const k=key(t);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t)});
     let keys=[...groups.keys()];
-    if(S.group==='due')keys.sort();else keys.sort((a,b)=>(a==='Unassigned'||a==='No list')-(b==='Unassigned'||b==='No list')||a.localeCompare(b));
+    if(S.group==='due')keys.sort();else if(S.group==='list'){const ord=lists().map(normName);keys.sort((a,b)=>ord.indexOf(normName(a))-ord.indexOf(normName(b)))}else keys.sort((a,b)=>(a==='Unassigned')-(b==='Unassigned')||a.localeCompare(b));
     for(const k of keys){
-      const g=groups.get(k);const label=S.group==='due'?k.split('|')[1]:k;
+      const g=groups.get(k);const cg=S.group==='list'?catOf(k):null;const label=S.group==='due'?k.split('|')[1]:(cg&&cg.event_date?`${k} · ${nice(cg.event_date)}`:k);
       const openN=g.filter(t=>t.status!=='done').length;
       h+=`<div class="grp"><h3>${esc(label)} <span class="muted" style="font-weight:500">· ${openN} to do${g.length>openN?`, ${g.length-openN} done`:''}</span></h3>${S.group==='owner'&&k!=='Unassigned'?`<button class="btn sm" data-a="shareOwner" data-v="${esc(k)}">📤 Send list</button>`:''}</div>`;
       g.forEach(t=>h+=taskRow(t));
     }
   }
   $('#view').innerHTML=h;
+}
+function catChips(){
+  const cnt=n=>S.tasks.filter(t=>t.status!=='done'&&(n==null||normName(catName(t))===normName(n))).length;
+  let h=`<button class="chip ${S.list==='all'?'on':''}" data-a="cat" data-v="all">All <span class="n">${cnt(null)}</span></button>`;
+  catsAll().forEach(c=>{h+=`<button class="chip ${S.list!=='all'&&normName(S.list)===normName(c.name)?'on':''}" data-a="cat" data-v="${esc(c.name)}">${c.general?'📌 ':'🎉 '}${esc(c.name)}${c.event_date?` <span class="muted" style="font-size:12px">${esc(nice(c.event_date))}</span>`:''} <span class="n">${cnt(c.name)}</span></button>`});
+  h+=`<button class="chip add" data-a="newEventMain">+ New event</button><button class="chip" data-a="manageEvents" title="Manage events">⚙ Events</button>`;
+  return h;
 }
 function taskRow(t){
   const dc=dueClass(t);
@@ -310,7 +358,7 @@ function taskRow(t){
   if(t.due_date)meta.push(`<span class="pill ${dc}">${dc==='over'?'Overdue · ':''}${esc(nice(t.due_date))}</span>`);
   if(t.status==='doing')meta.push(`<span class="pill doing">In progress</span>`);
   if(t.priority==='high')meta.push(`<span class="pill high">Urgent</span>`);
-  if(S.group!=='list'&&t.list_name)meta.push(`<span>${esc(t.list_name)}</span>`);
+  if(S.group!=='list'&&S.list==='all')meta.push(`<span>${catName(t)===GEN?'📌':'🎉'} ${esc(catName(t))}</span>`);
   if(t.section&&S.group==='list')meta.push(`<span class="muted">${esc(t.section)}</span>`);
   return `<div class="task ${t.status}" data-id="${t.id}">
     <button class="tick" data-a="tick" aria-label="Mark done">${t.status==='done'?'✓':''}</button>
@@ -328,16 +376,55 @@ function openSheet(title,body,foot){
 }
 function closeSheet(){$('#sheet').classList.remove('open');$('#sheet').innerHTML='';document.body.style.overflow='';IMP=null;render()}
 
+/* ---------- events manager ---------- */
+function openEvents(){
+  const cnt=n=>{const a=S.tasks.filter(t=>normName(catName(t))===normName(n));return [a.filter(t=>t.status!=='done').length,a.length]};
+  let h=S.catsMissing?`<div class="banner">The events table is not set up yet. In Supabase run <b>setup-events.sql</b> once – until then events only exist while they have tasks.</div>`:'';
+  h+=`<p class="ink2 small" style="margin:4px 2px 12px">Every task belongs to one event. New tasks go into <b>General</b> unless you pick an event.</p>`;
+  catsAll().forEach(c=>{const [o,a]=cnt(c.name);
+    h+=`<div class="ev"><div class="grow" data-a="evOpen" data-v="${esc(c.name)}" style="cursor:pointer"><div class="nm">${c.general?'📌':'🎉'} ${esc(c.name)}</div><div class="small ink2">${o} to do · ${a} total${c.event_date?' · '+esc(niceLong(c.event_date)):''}${c.general?' · default':''}</div></div>
+      ${c.general?'':`<button class="btn sm" data-a="evDate" data-v="${esc(c.name)}" title="Set date">📅</button><button class="btn sm" data-a="evRename" data-v="${esc(c.name)}">Rename</button><button class="btn sm danger" data-a="evDelete" data-v="${esc(c.name)}">Delete</button>`}</div>`});
+  openSheet('Events',h,`<span class="grow"></span><button class="btn primary" data-a="evNew">+ New event</button>`);
+}
+const catRow=name=>{const c=catOf(name);return c&&!c.orphan?{...c}:{id:uid('c'),name,event_date:null,archived:false}};
+async function moveTasks(from,to){
+  const ids=S.tasks.filter(t=>normName(catName(t))===normName(from)).map(t=>t.id);if(!ids.length)return;
+  const {error}=await supa.from('tasks').update({list_name:to,updated_at:new Date().toISOString()}).in('id',ids);if(error)throw error;
+  S.tasks.forEach(t=>{if(ids.includes(t.id))t.list_name=to});
+}
+async function renameEvent(name){
+  const v=await modal(`<h3>Rename event</h3><label class="fl">New name<input type="text" name="name" value="${esc(name)}"></label>`,{ok:'Rename'});
+  if(!v)return;const nn=v.name.trim().replace(/\s+/g,' ');if(!nn||nn===name)return;
+  if(normName(nn)===normName(GEN)||(knownList(nn)&&normName(nn)!==normName(name))){toast('An event with that name already exists');return}
+  try{const c=catRow(name);await moveTasks(name,nn);await saveCat({...c,name:nn});if(normName(S.list)===normName(name))S.list=nn;toast('Renamed');openEvents()}catch(e){if(!e.silent)writeErr(e)}
+}
+async function dateEvent(name){
+  const c=catRow(name);
+  const v=await modal(`<h3>Event date</h3><p class="ink2 small">${esc(name)}</p><label class="fl">Date<input type="date" name="date" value="${esc(c.event_date||'')}"></label>`,{ok:'Save'});
+  if(!v)return;try{await saveCat({...c,event_date:v.date||null});openEvents()}catch(e){if(!e.silent)writeErr(e)}
+}
+async function deleteEvent(name){
+  const n=S.tasks.filter(t=>normName(catName(t))===normName(name)).length;
+  const v=await modal(`<h3>Delete “${esc(name)}”?</h3>${n?`<p class="ink2">It has ${n} task${n>1?'s':''}.</p><label class="fl"><select name="what"><option value="move">Move the tasks to General</option><option value="del">Delete the tasks too</option></select></label>`:'<p class="ink2">It has no tasks.</p>'}`,{ok:'Delete event',danger:true});
+  if(!v)return;
+  try{
+    if(n){if(v.what==='del')await deleteTasks(S.tasks.filter(t=>normName(catName(t))===normName(name)).map(t=>t.id));else await moveTasks(name,GEN)}
+    const c=catOf(name);
+    if(c&&!c.orphan&&!S.catsMissing){const {error}=await supa.from('task_categories').delete().eq('id',c.id);if(error)throw error;S.cats=S.cats.filter(x=>x.id!==c.id)}
+    if(normName(S.list)===normName(name))S.list='all';refreshLists();toast('Event deleted');openEvents();
+  }catch(e){if(!e.silent)writeErr(e)}
+}
+
 /* ---------- edit one task ---------- */
 let E=null;
 function editTask(t){
-  E=t?{...t}:{id:uid('t'),title:'',details:'',owner:S.owner!=='all'&&S.owner!=='__none'?S.owner:'',due_date:'',list_name:S.list!=='all'?S.list:'',section:'',status:'open',priority:'normal',source:'Typed in',created_by:S.userEmail,isNew:true};
+  E=t?{...t}:{id:uid('t'),title:'',details:'',owner:S.owner!=='all'&&S.owner!=='__none'?S.owner:'',due_date:'',list_name:S.list!=='all'?S.list:GEN,section:'',status:'open',priority:'normal',source:'Typed in',created_by:S.userEmail,isNew:true};
   const seg=(k,opts)=>`<div class="seg" data-seg="${k}">${opts.map(([v,l])=>`<button class="${E[k]===v?'on':''}" data-a="eseg" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const body=`<label class="fl" style="margin-bottom:10px">Task<textarea data-e="title" rows="2" placeholder="What needs doing?">${esc(E.title)}</textarea></label>
     <div class="fields">
       <label class="fl">Owner<input type="text" data-e="owner" list="dl-owners" value="${esc(E.owner)}" placeholder="Who is doing it?"></label>
       <label class="fl">Due date<input type="date" data-e="due_date" value="${esc(E.due_date||'')}"></label>
-      <label class="fl">List / event<input type="text" data-e="list_name" list="dl-lists" value="${esc(E.list_name)}" placeholder="e.g. Christmas Day 25 Dec"></label>
+      <label class="fl">Event / category${catSelect('data-e="list_name"',catName(E))}</label>
       <label class="fl">Section<input type="text" data-e="section" value="${esc(E.section)}" placeholder="optional"></label>
     </div>
     <label class="fl" style="margin-bottom:12px">Details / notes<textarea data-e="details" rows="4" placeholder="Extra info, quantities, updates…">${esc(E.details)}</textarea></label>
@@ -358,7 +445,7 @@ async function saveEdit(){
 /* ---------- import / scan ---------- */
 let IMP=null; // {files:[{file,kind,name,thumb}],text,list,owner,step,rows,progress}
 function openImport(){
-  IMP={files:[],text:'',list:S.list!=='all'?S.list:'',step:'pick'};
+  IMP={files:[],text:'',list:S.list!=='all'?canonList(S.list):GEN,step:'pick'};
   renderImport();
 }
 function kindOf(f){
@@ -396,7 +483,7 @@ function renderImport(){
     <label class="fl" style="margin-top:14px">…or paste / type the list here
       <textarea data-i="text" rows="5" placeholder="Tree decorations → 1st Dec&#10;Floor plan finalising – P.B&#10;Stock drinks – Chintu">${esc(IMP.text)}</textarea></label>
     <div class="fields" style="margin-top:12px">
-      <label class="fl">Add to list / event (optional)<input type="text" data-i="list" list="dl-lists" value="${esc(IMP.list)}" placeholder="Leave blank to use the page heading"></label>
+      <label class="fl">Add tasks to event${catSelect('data-i="list"',IMP.list)}</label>
     </div>`;
   const ready=IMP.files.some(f=>f.kind!=='other')||IMP.text.trim();
   const foot=`<div class="tot">${IMP.files.length?`${IMP.files.length} file${IMP.files.length>1?'s':''}`:''}${IMP.files.length&&IMP.text.trim()?' + ':''}${IMP.text.trim()?'typed text':''}</div><button class="btn primary big" data-a="runImport" ${ready?'':'disabled'}>Read tasks →</button>`;
@@ -432,7 +519,7 @@ function busy(msg,frac){const m=$('#busyMsg'),b=$('#busyBar');if(m)m.textContent
 async function aiRead(payload){
   if(S.aiOk===false)return null;
   try{
-    const {data,error}=await supa.functions.invoke('scan-tasks',{body:{...payload,today:today(),lists:lists(),owners:owners(),listHint:IMP.list||''}});
+    const {data,error}=await supa.functions.invoke('scan-tasks',{body:{...payload,today:today(),lists:lists(),owners:owners(),listHint:IMP.list&&IMP.list!==GEN?IMP.list:''}});
     if(error){
       let info=null;try{info=await error.context.json()}catch(_){}
       if(info&&info.error==='no_key'){S.aiOk=false;return null}
@@ -484,17 +571,23 @@ async function runImport(){
 }
 
 function cleanRows(rows){
-  const existing=new Set(S.tasks.map(t=>normName(t.title)+'|'+normName(t.list_name)));
+  const existing=new Set(S.tasks.map(t=>normName(t.title)+'|'+normName(catName(t))));
+  const heads={};
   const seen=new Set();const out=[];
   for(const r of rows){
     const title=String(r.title||'').replace(/\s+/g,' ').trim();if(!title)continue;
-    const list=canonList(IMP.list||r.list||'');
+    const rl=String(r.list||'').trim();
+    const list=IMP.list!==GEN?IMP.list:(knownList(rl)?canonList(rl):GEN);
+    if(rl&&!knownList(rl)&&IMP.list===GEN)heads[rl]=(heads[rl]||0)+1;
     const k=normName(title)+'|'+normName(list);
     if(seen.has(k))continue;seen.add(k);
     const dup=existing.has(k);
     let status=r.done===true||r.status==='done'?'done':(r.status==='doing'?'doing':'open');
     out.push({on:!dup,dup,title,details:String(r.details||'').trim(),owner:canonOwner(r.owner),due:isoDate(r.due)||'',list,section:String(r.section||'').trim(),status,confidence:r.confidence||'medium',src:r.src});
   }
+  IMP.suggest=Object.keys(heads).sort((a,b)=>heads[b]-heads[a])[0]||'';
+  IMP.suggestHit='';
+  if(IMP.suggest){const d=parseDateTxt(IMP.suggest);const hit=d&&S.cats.find(c=>!c.archived&&c.event_date===d);if(hit)IMP.suggestHit=hit.name}
   return out;
 }
 function renderReview(){
@@ -502,10 +595,12 @@ function renderReview(){
   let h=(IMP.warn||[]).map(w=>`<div class="banner">${esc(w)}</div>`).join('');
   if(!R.length){h+=`<div class="empty"><p><b>No tasks could be read.</b></p><p>Try a closer, brighter photo with the whole page flat, or type the list instead.</p><button class="btn" data-a="backPick">← Try again</button></div>`;openSheet('Check tasks',h,'');return}
   const low=R.filter(r=>r.confidence==='low'&&r.on).length;const dups=R.filter(r=>r.dup).length;
+  if(IMP.suggest&&IMP.suggestHit)h+=`<div class="banner">The page heading <b>“${esc(IMP.suggest)}”</b> matches your event <b>${esc(IMP.suggestHit)}</b>. These tasks are going into <b>${esc(GEN)}</b> for now.<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm primary" data-a="useSuggest">🎉 Put them in “${esc(IMP.suggestHit)}”</button><button class="btn sm" data-a="noSuggest">Keep in General</button></div></div>`;
+  else if(IMP.suggest)h+=`<div class="banner">This page looks like it's for an event: <b>“${esc(IMP.suggest)}”</b>. These tasks are going into <b>${esc(GEN)}</b> for now.<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm primary" data-a="useSuggest">🎉 Create event “${esc(IMP.suggest)}” and use it</button><button class="btn sm" data-a="noSuggest">Keep in General</button></div></div>`;
   h+=`<p class="ink2 small" style="margin:4px 2px 10px">Found <b>${R.length}</b> task${R.length>1?'s':''}. Fix anything that was misread, untick any you don't want, then add them.${low?` <b style="color:#8a5a12">${low} highlighted</b> were hard to read.`:''}${dups?` ${dups} already in the app (unticked).`:''}</p>
   <div class="toolbar" style="margin-top:0"><span class="small ink2">Set for all ticked:</span>
     <input type="text" list="dl-owners" placeholder="Owner" data-all="owner" style="width:130px">
-    <input type="text" list="dl-lists" placeholder="List / event" data-all="list" style="width:170px">
+    <select data-all="list" style="max-width:190px"><option value="">Event…</option>${lists().map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}<option value="__new">+ New event…</option></select>
     <input type="date" data-all="due" style="width:150px">
   </div>`;
   R.forEach((r,i)=>{
@@ -519,7 +614,7 @@ function renderReview(){
         </div>
         <div class="rf2">
           <input type="text" data-rf="details" value="${esc(r.details)}" placeholder="Details (optional)">
-          <input type="text" data-rf="list" list="dl-lists" value="${esc(r.list)}" placeholder="List / event">
+          ${catSelect('data-rf="list"',r.list)}
         </div>
         <div class="note">${[r.dup?'Already in the app':'',r.status==='done'?'Crossed out on the page – will be added as done':'',r.confidence==='low'?'Hard to read – please check':'',r.section?'Section: '+esc(r.section):'',IMP.files.length+(IMP.text.trim()?1:0)>1?'From: '+esc(r.src):''].filter(Boolean).join(' · ')}</div>
       </div>
@@ -669,7 +764,7 @@ function ownerText(o){
   const ts=sortTasks(S.tasks.filter(t=>t.status!=='done'&&normName(t.owner)===normName(o)));
   let s=`Hi ${o}, your action items – The Shepherd and Dog:\n`;
   let cur=null;
-  ts.forEach(t=>{if(t.list_name!==cur){cur=t.list_name;if(cur)s+=`\n*${cur}*\n`}s+=`• ${t.title}${t.due_date?` – by ${nice(t.due_date)}`:''}${t.details?` (${t.details.replace(/\n/g,'; ')})`:''}\n`});
+  ts.forEach(t=>{if(catName(t)!==cur){cur=catName(t);s+=`\n*${cur}*\n`}s+=`• ${t.title}${t.due_date?` – by ${nice(t.due_date)}`:''}${t.details?` (${t.details.replace(/\n/g,'; ')})`:''}\n`});
   return s;
 }
 async function shareOwner(o){
@@ -678,8 +773,8 @@ async function shareOwner(o){
   window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');
 }
 function exportCsv(){
-  const rows=[['Task','Owner','Due date','List','Section','Status','Priority','Details','Source','Added']];
-  sortTasks(filtered()).forEach(t=>rows.push([t.title,t.owner,t.due_date||'',t.list_name,t.section,t.status,t.priority,t.details,t.source,(t.created_at||'').slice(0,10)]));
+  const rows=[['Task','Owner','Due date','Event','Section','Status','Priority','Details','Source','Added']];
+  sortTasks(filtered()).forEach(t=>rows.push([t.title,t.owner,t.due_date||'',catName(t),t.section,t.status,t.priority,t.details,t.source,(t.created_at||'').slice(0,10)]));
   const csv=rows.map(r=>r.map(c=>`"${String(c??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
   dl(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}),`action-items-${today()}.csv`);
 }
@@ -688,14 +783,14 @@ async function exportPdf(){
   try{await loadScript(LIB.jspdf);await loadScript(LIB.autotable)}catch(e){toast('Could not load the PDF maker – check your connection.');return}
   const {jsPDF}=window.jspdf;const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
   const list=sortTasks(filtered());
-  const by=S.group==='owner'?t=>t.owner||'Unassigned':S.group==='due'?t=>t.due_date?nice(t.due_date):'No date':t=>t.list_name||'No list';
+  const by=S.group==='owner'?t=>t.owner||'Unassigned':S.group==='due'?t=>t.due_date?nice(t.due_date):'No date':t=>catName(t);
   const groups={};list.forEach(t=>{(groups[by(t)]=groups[by(t)]||[]).push(t)});
   doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text('The Shepherd and Dog – Action items',14,16);
   doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(110);doc.text(`Printed ${new Date().toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}${S.list!=='all'?' · '+S.list:''}${S.owner!=='all'?' · '+(S.owner==='__none'?'No owner':S.owner):''}`,14,21);doc.setTextColor(0);
   let y=26;
   for(const g of Object.keys(groups).sort()){
     doc.autoTable({startY:y,head:[[{content:g,colSpan:5,styles:{fillColor:[36,67,47],fontStyle:'bold'}}],['✓','Task','Owner','Due','Notes']],
-      body:groups[g].map(t=>[t.status==='done'?'X':'',t.title,S.group==='owner'?(t.list_name||''):(t.owner||''),t.due_date?nice(t.due_date):'',t.details||'']),
+      body:groups[g].map(t=>[t.status==='done'?'X':'',t.title,S.group==='owner'?catName(t):(t.owner||''),t.due_date?nice(t.due_date):'',t.details||'']),
       styles:{fontSize:9,cellPadding:2,valign:'top'},headStyles:{fillColor:[228,236,228],textColor:20},columnStyles:{0:{cellWidth:8,halign:'center'},1:{cellWidth:70},2:{cellWidth:28},3:{cellWidth:24}},margin:{left:14,right:14}});
     y=doc.lastAutoTable.finalY+6;
   }
@@ -717,6 +812,18 @@ const A={
   delTask:async()=>{if(!await modal(`<h3>Delete this task?</h3><p class="ink2">${esc(E.title)}</p>`,{ok:'Delete',danger:true}))return;try{await deleteTasks([E.id]);closeSheet();toast('Deleted')}catch(e){writeErr(e)}},
   closeSheet:()=>{if(IMP&&IMP.step==='review'&&IMP.rows.some(r=>r.on)){modal('<h3>Discard these tasks?</h3><p class="ink2">They have not been added yet.</p>',{ok:'Discard',danger:true}).then(ok=>ok&&closeSheet());return}closeSheet()},
   openImport:()=>openImport(),
+  cat:el=>{S.list=el.dataset.v;render()},
+  newEventMain:async()=>{const n=await newEvent();if(n){S.list=n;render()}},
+  manageEvents:()=>openEvents(),
+  evNew:async()=>{await newEvent();openEvents()},
+  evOpen:el=>{S.list=el.dataset.v;closeSheet()},
+  evRename:el=>renameEvent(el.dataset.v),
+  evDate:el=>dateEvent(el.dataset.v),
+  evDelete:el=>deleteEvent(el.dataset.v),
+  useSuggest:async()=>{const name=IMP.suggestHit||IMP.suggest;let n=name;
+    if(!knownList(name)){try{n=(await saveCat({id:uid('c'),name,event_date:parseDateTxt(name)||null,archived:false})).name}catch(e){if(!e.silent)writeErr(e);return}}
+    IMP.list=canonList(n);IMP.rows.forEach(r=>r.list=IMP.list);IMP.suggest='';renderReview();toast('Event created')},
+  noSuggest:()=>{IMP.suggest='';renderReview()},
   pickCamera:()=>$('#fCamera').click(),
   pickGallery:()=>$('#fGallery').click(),
   pickFiles:()=>$('#fFiles').click(),
@@ -736,6 +843,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
 let qT=null;
 document.addEventListener('input',e=>{
   const el=e.target;
+  if(el.value==='__new')return;
   if(el.dataset.e&&E){E[el.dataset.e]=el.value;return}
   if(el.dataset.i&&IMP){IMP[el.dataset.i]=el.value;if(el.dataset.i==='text'){const b=document.querySelector('[data-a=runImport]');if(b)b.disabled=!(IMP.files.some(f=>f.kind!=='other')||IMP.text.trim())}return}
   if(el.dataset.rf&&IMP){const i=+el.closest('[data-r]').dataset.r;const r=IMP.rows[i];
@@ -746,8 +854,18 @@ document.addEventListener('change',e=>{
   const el=e.target;
   if(el.dataset.k==='list'||el.dataset.k==='owner'){S[el.dataset.k]=el.value;render();return}
   if(el.dataset.rf==='on'){return}
-  if(el.dataset.all&&IMP){const k=el.dataset.all;const v=k==='owner'?canonOwner(el.value):k==='list'?canonList(el.value):el.value;
-    IMP.rows.forEach((r,i)=>{if(!r.on)return;r[k]=v;const inp=document.querySelector(`[data-r="${i}"] [data-rf="${k}"]`);if(inp)inp.value=v});return}
+  if(el.tagName==='SELECT'&&el.value==='__new'){
+    const prev=el.dataset.e?catName(E):el.dataset.i?IMP.list:el.dataset.rf?IMP.rows[+el.closest('[data-r]').dataset.r].list:'';
+    newEvent().then(n=>{
+      if(!n){el.value=el.dataset.all?'':prev;return}
+      if(el.dataset.e){E.list_name=n}else if(el.dataset.i){IMP.list=n}else if(el.dataset.rf){IMP.rows[+el.closest('[data-r]').dataset.r].list=n}
+      else if(el.dataset.all){IMP.rows.forEach(r=>{if(r.on)r.list=n})}
+      const keep=$('#sheet').scrollTop;
+      if(el.dataset.e){const o=document.createElement('option');o.value=n;o.textContent=n;el.insertBefore(o,el.lastElementChild);el.value=n}
+      else if(IMP&&IMP.step==='review'){renderReview();$('#sheet').scrollTop=keep}else renderImport();
+    });return}
+  if(el.dataset.all&&IMP){if(!el.value)return;const k=el.dataset.all;const v=k==='owner'?canonOwner(el.value):k==='list'?canonList(el.value):el.value;
+    IMP.rows.forEach((r,i)=>{if(!r.on)return;r[k]=v;const inp=document.querySelector(`[data-r="${i}"] [data-rf="${k}"]`);if(inp)inp.value=v});if(k==='list')el.value='';return}
 });
 
 /* ================= boot ================= */
@@ -766,8 +884,8 @@ async function boot(){
   supa.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.reload()});
   render();
   setTimeout(()=>{if(!S.loaded&&!banner)setSync('warn')},8000);
-  await loadTasks();
-  supa.channel('tasks-db').on('postgres_changes',{event:'*',schema:'public',table:'tasks'},scheduleReload).subscribe();
+  await Promise.all([loadTasks(),loadCats()]);
+  supa.channel('tasks-db').on('postgres_changes',{event:'*',schema:'public',table:'tasks'},scheduleReload).on('postgres_changes',{event:'*',schema:'public',table:'task_categories'},scheduleReload).subscribe();
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleReload()});
   window.addEventListener('online',scheduleReload);
   setInterval(()=>{if(!S.loaded)loadTasks()},15000);
