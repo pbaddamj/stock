@@ -1011,10 +1011,14 @@ const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==
 function showInstall(on){['installBtn','linstall'].forEach(id=>{const b=document.getElementById(id);if(b)b.style.display=on&&!isStandalone()?'':'none'})}
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;showInstall(true);renderWelcome()});
 window.addEventListener('appinstalled',()=>{installEvt=null;showInstall(false);renderWelcome(true);toast('Installed – open it from the S&D Stock icon',4000)});
+let welcomeWaited=false,alreadyInstalled=false;
+async function checkInstalled(){try{if(navigator.getInstalledRelatedApps){const a=await navigator.getInstalledRelatedApps();if(a&&a.length){alreadyInstalled=true;renderWelcome()}}}catch(_){}}
 function renderWelcome(done){
   const w=document.getElementById('wbody');if(!w)return;
   if(done){w.innerHTML=`<div style="margin-top:18px;font-size:17px"><b>✅ Installed!</b></div><p class="ink2">Close this page and open <b>S&amp;D Stock</b> from your home screen or Start menu to sign in.</p>`;return}
   if(isIOS){w.innerHTML=`<p class="ink2" style="margin-top:16px">Add the app to your home screen first, then open it from the icon to sign in:</p><ol><li>Make sure this page is open in <b>Safari</b></li><li>Tap <b>Share</b> (square with an arrow) at the bottom</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b></li><li>Open <b>S&amp;D Stock</b> from your home screen</li></ol>`;return}
+  if(alreadyInstalled){w.innerHTML=`<div style="margin-top:18px;font-size:17px"><b>✅ Already installed on this device</b></div><p class="ink2">Open <b>S&amp;D Stock</b> from your home screen or app list to sign in.</p>`;return}
+  if(!installEvt&&!welcomeWaited){w.innerHTML=`<p class="ink2" style="margin-top:18px">Getting the installer ready…</p>`;return}
   w.innerHTML=installEvt
     ?`<p class="ink2" style="margin-top:16px">Install the app first, then open it from its icon to sign in.</p><button class="btn primary big" data-a="install">📲 Install app</button>`
     :`<p class="ink2" style="margin-top:16px">Install the app first, then open it from its icon to sign in:</p><ol><li><b>Android Chrome:</b> tap <b>⋮</b> (top right) → <b>Install app</b> / <b>Add to Home screen</b></li><li><b>Samsung Internet:</b> menu → <b>Add page to</b> → <b>Home screen</b></li><li><b>Windows Chrome/Edge:</b> install icon at the right of the address bar</li></ol><p class="small muted">Opened from WhatsApp or email? Choose “Open in browser” first.</p>`;
@@ -1026,7 +1030,7 @@ async function doInstall(){
   await modal(isIOS?ios:other,{ok:'Got it',cancel:null});
 }
 showInstall(true);
-if(!isStandalone()){document.getElementById('welcome').style.display='flex';renderWelcome()}
+if(!isStandalone()){document.getElementById('welcome').style.display='flex';renderWelcome();checkInstalled();setTimeout(()=>{welcomeWaited=true;renderWelcome()},3000)}
 boot();
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>

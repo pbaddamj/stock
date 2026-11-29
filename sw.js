@@ -1,6 +1,6 @@
 // Keeps the app shell available so it opens quickly and installs as an app.
 // Data always comes live from Supabase and is never cached here.
-const CACHE = 'sd-stock-v3';
+const CACHE = 'sd-stock-v4';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

@@ -6,6 +6,7 @@
   "id": "./",
   "description": "Drinks orders, stock and daily sales for The Shepherd and Dog",
   "display": "standalone",
+  "related_applications": [{"platform": "webapp", "url": "https://pbaddamj.github.io/stock/manifest.webmanifest"}],
   "background_color": "#f5f2ea",
   "theme_color": "#24432f",
   "icons": [
