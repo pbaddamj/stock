@@ -983,7 +983,20 @@ const A={
   csv:el=>exportCSV(el.dataset.w),
   signOut:()=>signOut(),
   install:()=>doInstall(),
-  account:async()=>{if(await modal(`<h3>Signed in</h3><p class="ink2">You are signed in as<br><b>${esc(S.userEmail||'')}</b></p><p class="small muted">Sign out to let someone else sign in on this device.</p>`,{ok:'Sign out',cancel:'Close',danger:true}))signOut()},
+  account:async()=>{if(await modal(`<h3>Signed in</h3><p class="ink2">You are signed in as<br><b>${esc(S.userEmail||'')}</b></p><button class="btn" data-a="changePw" style="width:100%">🔑 Change my password</button><p class="small muted">Sign out to let someone else sign in on this device.</p>`,{ok:'Sign out',cancel:'Close',danger:true}))signOut()},
+  changePw:async()=>{
+    document.querySelectorAll('.modalbg').forEach(m=>m.remove());
+    let err='';
+    while(true){
+      const v=await modal(`<h3>Change password</h3>${err?`<p class="short small">${esc(err)}</p>`:''}<label class="fl">New password<input type="password" name="p1" autocomplete="new-password"></label><label class="fl" style="margin-top:8px">Type it again<input type="password" name="p2" autocomplete="new-password"></label><p class="small muted">At least 8 characters.</p>`,{ok:'Save password'});
+      if(!v)return;
+      if(v.p1.length<8){err='Password must be at least 8 characters.';continue}
+      if(v.p1!==v.p2){err='The two passwords don\'t match.';continue}
+      const {error}=await supa.auth.updateUser({password:v.p1});
+      if(error){err=/same/i.test(error.message)?'That is your current password – choose a new one.':error.message;continue}
+      toast('Password changed',3000);return;
+    }
+  },
   skipInstall:()=>{document.getElementById('welcome').style.display='none'},
 };
 function patchRecv(id){const row=document.querySelector(`[data-rid="${id}"]`);const l=orderLinesForSave().find(x=>x.itemId===id);row.querySelector('[data-rtot]').innerHTML=recvTxt(l,D.recv[id]);updRecvTot()}
