@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#24432f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>S&amp;D Admin – The Shepherd and Dog</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f2ea;--card:#fffdf8;--ink:#1d2420;--ink2:#55605a;--muted:#8a928c;--line:#e3ddd0;--green:#24432f;--green2:#2f5a3e;--greenSoft:#e4ece4;--amber:#b7791f;--amberSoft:#fbefd9;--red:#b23a32;--redSoft:#f8e2df;--gold:#e0b25a;--r:12px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:20;background:var(--green);color:#f5f2ea;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+header .bar{max-width:820px;margin:0 auto;padding:10px 12px;display:flex;align-items:center;gap:10px}
+header h1{font:600 18px/1.1 Fraunces,Georgia,serif;margin:0;flex:1}
+header h1 small{display:block;font:500 11px Inter;opacity:.75;letter-spacing:.04em;text-transform:uppercase;margin-top:2px}
+.hbtn{background:rgba(255,255,255,.12);border:0;border-radius:10px;padding:8px 11px;color:#fff;cursor:pointer;font-weight:500;font-size:13px;text-decoration:none}
+.wrap{max-width:820px;margin:0 auto;padding:12px 12px 100px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:500}
+.btn.primary{background:var(--green);border-color:var(--green);color:#fff}
+.btn.danger{color:var(--red);border-color:#e9c4bf}
+.btn.sm{padding:6px 10px;font-size:13px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.muted{color:var(--muted)}.ink2{color:var(--ink2)}.small{font-size:13px}.grow{flex:1}
+.banner{background:var(--amberSoft);border:1px solid #efd7a8;color:#6d4a10;border-radius:var(--r);padding:10px 12px;margin:10px 0;font-size:14px}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 12px}
+input[type=text],input[type=email],input[type=tel],input[type=search],select{border:1px solid var(--line);background:#fff;border-radius:9px;padding:9px 10px;min-width:0;width:100%}
+.mem{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:8px}
+.mem .top{display:flex;gap:10px;align-items:center}
+.av{width:40px;height:40px;border-radius:50%;background:var(--greenSoft);color:var(--green);display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.mem .nm{font-weight:700}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;vertical-align:2px;margin-left:4px}
+.pill.admin{background:var(--gold);color:#1d2420}
+.pill.you{background:#ecebe6;color:#555}
+.acc{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.sw{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:5px 12px 5px 6px;background:#fff;cursor:pointer;font-weight:600;font-size:14px;user-select:none}
+.sw i{width:34px;height:20px;border-radius:99px;background:#d8d2c4;position:relative;transition:.15s}
+.sw i::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on{border-color:#c6d8c6;background:var(--greenSoft);color:var(--green)}
+.sw.on i{background:var(--green2)}.sw.on i::after{left:16px}
+.sw.dis{opacity:.6;cursor:default}
+.login{font-size:13px;margin-top:8px;color:var(--ink2)}
+.login b{color:var(--green2)}
+.login .no{color:var(--amber);font-weight:600}
+.panel{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;display:none}
+.panel.open{display:block}
+.panel .ph{position:sticky;top:0;background:var(--green);color:#fff;z-index:2}
+.panel .ph .bar{max-width:820px;margin:0 auto;padding:10px 12px;display:flex;gap:10px;align-items:center}
+.panel .ph h2{margin:0;flex:1;font:600 17px Fraunces,Georgia,serif}
+.panel .pb{max-width:820px;margin:0 auto;padding:14px 12px 120px}
+.pf{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);z-index:3}
+.pf .bar{max-width:820px;margin:0 auto;padding:10px 12px;display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.fl{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2);font-weight:600}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px;margin-top:14px}
+.sec h3{margin:0 0 8px;font-size:15px}
+.seg{display:inline-flex;background:#e9e4d8;border-radius:10px;padding:3px}
+.seg button{border:0;background:transparent;padding:7px 14px;border-radius:8px;cursor:pointer;font-weight:600;color:var(--ink2)}
+.seg button.on{background:var(--card);color:var(--green);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.pw{display:flex;gap:6px}
+.pw input{font-family:ui-monospace,Consolas,monospace;font-size:16px}
+.toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#1d2420;color:#fff;padding:10px 16px;border-radius:10px;z-index:900;font-size:14px;max-width:90vw}
+.modalbg{position:fixed;inset:0;background:rgba(20,25,22,.45);z-index:800;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:var(--card);border-radius:14px;padding:18px;max-width:420px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.modal h3{margin:0 0 8px}.modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.empty{text-align:center;padding:40px 10px;color:var(--ink2)}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="hbtn" href="./" style="font-size:16px;padding:6px 10px">⌂</a>
+  <h1>S&amp;D Admin<small>Team, app access &amp; logins</small></h1>
+</div></header>
+<main class="wrap" id="view"><div class="empty">Loading…</div></main>
+<div class="panel" id="panel"></div>
+<script>
+const SUPABASE_URL='https://azxjduhdqhothzyypodw.supabase.co';
+const SUPABASE_KEY='sb_publishable_N06ZF3tOxesCmGf907fH4Q_mR9Oc9ms';
+const APP_URL='https://pbaddamj.github.io/stock/';
+let supa=null;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const normName=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function normPhone(v){let p=String(v||'').replace(/[^\d+]/g,'');if(!p)return '';if(p.startsWith('00'))p='+'+p.slice(2);else if(p.startsWith('07'))p='+44'+p.slice(1);else if(p.startsWith('44'))p='+'+p;else if(!p.startsWith('+')&&p.length>=10)p='+'+p;return p}
+function toast(m,ms=3000){document.querySelectorAll('.toast').forEach(x=>x.remove());const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),ms)}
+function modal(html,{ok='OK',cancel='Cancel',danger=false}={}){return new Promise(res=>{const bg=document.createElement('div');bg.className='modalbg';
+  bg.innerHTML=`<div class="modal">${html}<div class="acts">${cancel?`<button class="btn" data-m="0">${esc(cancel)}</button>`:''}<button class="btn ${danger?'danger':'primary'}" data-m="1">${esc(ok)}</button></div></div>`;
+  document.body.appendChild(bg);bg.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b&&e.target!==bg)return;const v={};bg.querySelectorAll('[name]').forEach(i=>v[i.name]=i.type==='checkbox'?i.checked:i.value);bg.remove();res(b&&b.dataset.m==='1'?v:null)})})}
+const ago=iso=>{if(!iso)return 'never';const d=(Date.now()-Date.parse(iso))/864e5;if(d<1)return 'today';if(d<2)return 'yesterday';if(d<30)return Math.floor(d)+' days ago';return new Date(iso).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})};
+function genPass(){const w=['Shepherd','Langham','Collie','Meadow','Barley','Hops','Cider','Garden','Fennel','Saffron'];const a=new Uint32Array(2);crypto.getRandomValues(a);return w[a[0]%w.length]+'-'+String(1000+a[1]%9000)}
+
+const S={me:null,myEmail:'',team:[],logins:null,loginsErr:'',q:''};
+
+async function fn(body){
+  const {data,error}=await supa.functions.invoke('admin-users',{body});
+  if(error){let info=null;try{info=await error.context.json()}catch(_){}
+    if(error.name==='FunctionsFetchError'||(error.context&&error.context.status===404))return {error:'no_function'};
+    return {error:(info&&info.error)||error.message}}
+  return data||{};
+}
+async function load(){
+  const {data,error}=await supa.from('team_members').select('*').order('name');
+  if(error){$('#view').innerHTML=`<div class="banner">Could not load the team: ${esc(error.message)}</div>`;return}
+  S.team=data||[];render();
+  const r=await fn({action:'list'});
+  if(r.error){S.logins=null;S.loginsErr=r.error==='no_function'?'Login management needs the admin-users function in Supabase (Edge Functions). Until then you can still set roles and app access.':'Could not read logins: '+r.error}
+  else{S.logins=new Map(r.users.map(u=>[u.email,u]));S.loginsErr=''}
+  render();
+}
+const loginOf=m=>S.logins&&m.email?S.logins.get(m.email.toLowerCase()):null;
+const admins=()=>S.team.filter(m=>m.role==='admin');
+const isMe=m=>m.email&&m.email.toLowerCase()===S.myEmail;
+
+function render(){
+  let h=S.loginsErr?`<div class="banner">${esc(S.loginsErr)}</div>`:'';
+  h+=`<div class="toolbar"><input type="search" placeholder="Search team…" value="${esc(S.q)}" data-k="q" style="flex:1;min-width:160px"><button class="btn primary" data-a="add">+ Add team member</button></div>
+  <p class="small ink2" style="margin:0 2px 12px">Switch <b>Stock</b> and <b>AIs</b> on or off for each person. Admins always have both apps and can open this page. People need an <b>email and a login</b> to sign in; owners without a login can still receive WhatsApp reminders.</p>`;
+  const q=S.q.trim().toLowerCase();
+  const list=S.team.filter(m=>!q||(m.name+' '+m.email+' '+m.phone).toLowerCase().includes(q)).sort((a,b)=>(b.role==='admin')-(a.role==='admin')||a.name.localeCompare(b.name));
+  if(!list.length)h+=`<div class="empty">No team members${q?' match':''}.</div>`;
+  for(const m of list){
+    const L=loginOf(m);const adm=m.role==='admin';
+    const sw=(k,label)=>{const on=adm||m[k];return `<span class="sw ${on?'on':''} ${adm?'dis':''}" data-a="${adm?'':'toggle'}" data-id="${m.id}" data-k="${k}" role="switch" aria-checked="${on}"><i></i>${label}</span>`};
+    const login=!m.email?`<span class="no">No email – can't sign in</span>`:S.logins===null?`<span class="muted">Login status unknown</span>`:L?`🔑 <b>Has login</b> · last signed in ${ago(L.last_sign_in_at)}`:`<span class="no">No login yet</span> – tap Edit to create one`;
+    h+=`<div class="mem"><div class="top"><div class="av">${esc((m.name||'?').slice(0,1).toUpperCase())}</div>
+      <div class="grow"><div class="nm">${esc(m.name)}${adm?'<span class="pill admin">ADMIN</span>':''}${isMe(m)?'<span class="pill you">YOU</span>':''}</div>
+      <div class="small ink2">${esc(m.email||'no email')}${m.phone?' · '+esc(m.phone):''}</div></div>
+      <button class="btn sm" data-a="edit" data-id="${m.id}">Edit</button></div>
+      <div class="acc">${sw('can_stock','Stock')}${sw('can_tasks','AIs')}${adm?'<span class="small muted">Admins have all apps</span>':''}</div>
+      <div class="login">${login}</div></div>`;
+  }
+  $('#view').innerHTML=h;
+}
+
+async function toggle(el){
+  const m=S.team.find(x=>x.id===el.dataset.id);const k=el.dataset.k;const v=!m[k];
+  const {error}=await supa.from('team_members').update({[k]:v,updated_at:new Date().toISOString()}).eq('id',m.id);
+  if(error){toast('Could not save: '+error.message,5000);return}
+  m[k]=v;render();toast(`${m.name}: ${k==='can_stock'?'Stock':'AIs'} ${v?'on':'off'}`);
+}
+
+/* ---------- edit / add ---------- */
+let E=null;
+function openEdit(m){
+  E=m?{...m}:{id:uid('m'),name:'',email:'',phone:'',callmebot_key:'',role:'staff',can_stock:false,can_tasks:true,isNew:true};
+  E.makeLogin=E.isNew;E.pass=genPass();
+  drawEdit();
+}
+function drawEdit(){
+  const L=E.isNew?null:loginOf(E);const me=isMe(E);
+  const sw=(k,label)=>{const on=E.role==='admin'||E[k];return `<span class="sw ${on?'on':''} ${E.role==='admin'?'dis':''}" data-a="${E.role==='admin'?'':'eToggle'}" data-k="${k}"><i></i>${label}</span>`};
+  let login='';
+  if(E.isNew){
+    login=`<label class="sw ${E.makeLogin?'on':''}" data-a="eMakeLogin"><i></i>Create a login so they can sign in</label>
+      ${E.makeLogin?`<div class="fl" style="margin-top:10px">Temporary password<div class="pw"><input type="text" data-e="pass" value="${esc(E.pass)}"><button class="btn sm" data-a="newPass" title="New password">↻</button></div><span class="muted" style="font-weight:400">Share it with them; they can change it from the 👤 menu after signing in.</span></div>`:''}`;
+  }else if(!E.email){login=`<p class="small ink2" style="margin:0">Add an email address to create a login.</p>`}
+  else if(S.logins===null){login=`<p class="small ink2" style="margin:0">${esc(S.loginsErr||'Login status unknown.')}</p>`}
+  else if(L){login=`<p class="small" style="margin:0 0 10px">🔑 <b>${esc(L.email)}</b> · last signed in ${ago(L.last_sign_in_at)}</p>
+      <div class="toolbar" style="margin:0"><button class="btn" data-a="resetPass">🔁 Reset password</button>${me?'':'<button class="btn danger" data-a="delLogin">Remove login</button>'}</div>`}
+  else{login=`<p class="small" style="margin:0 0 10px"><span style="color:var(--amber);font-weight:600">No login yet.</span></p>
+      <div class="fl">Temporary password<div class="pw"><input type="text" data-e="pass" value="${esc(E.pass)}"><button class="btn sm" data-a="newPass">↻</button></div></div>
+      <button class="btn primary" data-a="createLogin" style="margin-top:10px">Create login</button>`}
+  $('#panel').innerHTML=`<div class="ph"><div class="bar"><button class="hbtn" data-a="close">← Back</button><h2>${E.isNew?'Add team member':esc(E.name)}</h2></div></div>
+    <div class="pb">
+      <div class="fields">
+        <label class="fl">Name (as used for task owner)<input type="text" data-e="name" value="${esc(E.name)}" placeholder="e.g. Chintu"></label>
+        <label class="fl">Email (used to sign in)<input type="email" data-e="email" value="${esc(E.email)}" placeholder="name@example.com" autocomplete="off"></label>
+        <label class="fl">WhatsApp number<input type="tel" data-e="phone" value="${esc(E.phone)}" placeholder="07700 900123"></label>
+        <label class="fl">CallMeBot key (auto reminders)<input type="text" data-e="callmebot_key" value="${esc(E.callmebot_key)}" placeholder="optional" inputmode="numeric"></label>
+      </div>
+      <div class="sec"><h3>Role</h3>
+        <div class="seg">${[['staff','Staff'],['admin','Admin']].map(([v,l])=>`<button class="${E.role===v?'on':''}" data-a="eRole" data-v="${v}" ${me?'disabled':''}>${l}</button>`).join('')}</div>
+        <p class="small muted" style="margin:8px 0 0">${me?'You can\'t change your own role.':'Admins can use both apps and manage the team, access and logins.'}</p></div>
+      <div class="sec"><h3>App access</h3><div class="acc" style="margin:0">${sw('can_stock','Stock – drinks orders & stock')}${sw('can_tasks','AIs – action items')}</div></div>
+      <div class="sec"><h3>Login</h3>${login}</div>
+      ${E.isNew||me?'':`<div class="sec"><h3>Remove</h3><button class="btn danger" data-a="delMember">Remove ${esc(E.name)} from the team</button><p class="small muted" style="margin:8px 0 0">Their tasks stay. Their login is removed too, so they can no longer sign in.</p></div>`}
+    </div>
+    <div class="pf"><div class="bar"><button class="btn" data-a="close">Cancel</button><button class="btn primary" data-a="save">${E.isNew?'Add member':'Save'}</button></div></div>`;
+  $('#panel').classList.add('open');document.body.style.overflow='hidden';
+}
+function closeEdit(){$('#panel').classList.remove('open');$('#panel').innerHTML='';document.body.style.overflow='';E=null;render()}
+
+function loginMsg(m,pass){return `Hi ${m.name}, here is your login for The Shepherd and Dog staff app (S&D):\n\n${APP_URL}\nEmail: ${m.email}\nPassword: ${pass}\n\nOpen the link, tap "Install app", then sign in. Please change your password from the 👤 menu after signing in.`}
+async function showLogin(m,pass){
+  const v=await modal(`<h3>Login ready for ${esc(m.name)}</h3><p class="ink2 small">Email: <b>${esc(m.email)}</b><br>Password: <b style="font-family:monospace;font-size:15px">${esc(pass)}</b></p><p class="small muted">Send these to ${esc(m.name)}. They can change the password after signing in.</p>`,{ok:m.phone?'💬 Send on WhatsApp':'📋 Copy details',cancel:'Done'});
+  if(!v)return;const text=loginMsg(m,pass);
+  if(m.phone)window.open(`https://wa.me/${m.phone.replace(/\D/g,'')}?text=`+encodeURIComponent(text),'_blank');
+  else{try{await navigator.clipboard.writeText(text);toast('Copied')}catch(_){toast('Could not copy')}}
+}
+
+async function save(){
+  const name=E.name.trim().replace(/\s+/g,' ');const email=E.email.trim().toLowerCase();const phone=normPhone(E.phone);
+  if(!name){toast('Please enter a name');return}
+  if(email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){toast('That email doesn\'t look right');return}
+  if(E.phone.trim()&&!/^\+\d{10,15}$/.test(phone)){toast('That WhatsApp number doesn\'t look right');return}
+  if(S.team.some(x=>x.id!==E.id&&normName(x.name)===normName(name))){toast('Someone with that name is already in the team');return}
+  if(email&&S.team.some(x=>x.id!==E.id&&(x.email||'').toLowerCase()===email)){toast('That email is already used by another member');return}
+  if(E.isNew&&E.makeLogin&&!email){toast('An email is needed to create a login');return}
+  if(E.isNew&&E.makeLogin&&String(E.pass).length<8){toast('Password must be at least 8 characters');return}
+  const old=S.team.find(x=>x.id===E.id);
+  if(old&&old.role==='admin'&&E.role!=='admin'&&admins().length<2){toast('There must be at least one admin');return}
+  const row={id:E.id,name,email,phone,callmebot_key:String(E.callmebot_key||'').replace(/\s/g,''),role:E.role,can_stock:!!E.can_stock,can_tasks:!!E.can_tasks,updated_at:new Date().toISOString()};
+  const btn=document.querySelector('[data-a=save]');btn.disabled=true;btn.textContent='Saving…';
+  // login email follows the team email
+  if(old&&old.email&&email&&old.email.toLowerCase()!==email&&loginOf(old)){
+    const r=await fn({action:'change_email',email:old.email,newEmail:email});
+    if(r.error){toast('Could not change login email: '+r.error,6000);btn.disabled=false;btn.textContent='Save';return}
+  }
+  const {error}=await supa.from('team_members').upsert(row);
+  if(error){toast('Could not save: '+error.message,6000);btn.disabled=false;btn.textContent=E.isNew?'Add member':'Save';return}
+  // keep task owners in step with a renamed member
+  if(old&&normName(old.name)!==normName(name)){await supa.from('tasks').update({owner:name}).eq('owner',old.name)}
+  let made=null;
+  if(E.isNew&&E.makeLogin){const r=await fn({action:'create',email,password:E.pass});if(r.error)toast('Member added, but the login could not be created: '+(r.error==='no_function'?'admin-users function not set up':r.error),7000);else made=E.pass}
+  const added={...row};closeEdit();await load();
+  if(made)showLogin(added,made);else toast('Saved');
+}
+
+const A={
+  add:()=>openEdit(null),
+  edit:el=>openEdit(S.team.find(x=>x.id===el.dataset.id)),
+  toggle:el=>toggle(el),
+  close:()=>closeEdit(),
+  save:()=>save(),
+  eToggle:el=>{E[el.dataset.k]=!E[el.dataset.k];drawEdit()},
+  eRole:el=>{if(el.disabled)return;E.role=el.dataset.v;drawEdit()},
+  eMakeLogin:()=>{E.makeLogin=!E.makeLogin;drawEdit()},
+  newPass:()=>{E.pass=genPass();drawEdit()},
+  createLogin:async()=>{
+    if(!E.email.trim()){toast('Add an email first');return}
+    const saved=S.team.find(x=>x.id===E.id);if(!saved||(saved.email||'').toLowerCase()!==E.email.trim().toLowerCase()){toast('Save the email first, then create the login');return}
+    if(String(E.pass).length<8){toast('Password must be at least 8 characters');return}
+    const r=await fn({action:'create',email:saved.email,password:E.pass});
+    if(r.error){toast('Could not create login: '+r.error,6000);return}
+    const pass=E.pass;closeEdit();await load();showLogin(saved,pass);
+  },
+  resetPass:async()=>{
+    const pass=genPass();
+    const v=await modal(`<h3>Reset password for ${esc(E.name)}?</h3><label class="fl">New password<input type="text" name="p" value="${esc(pass)}" style="font-family:monospace"></label><p class="small muted">Their old password stops working straight away.</p>`,{ok:'Reset password'});
+    if(!v)return;if(v.p.length<8){toast('Password must be at least 8 characters');return}
+    const m=S.team.find(x=>x.id===E.id);const r=await fn({action:'set_password',email:m.email,password:v.p});
+    if(r.error){toast('Could not reset: '+r.error,6000);return}
+    closeEdit();showLogin(m,v.p);
+  },
+  delLogin:async()=>{
+    const m=S.team.find(x=>x.id===E.id);
+    if(!await modal(`<h3>Remove ${esc(m.name)}'s login?</h3><p class="ink2">They won't be able to sign in any more. They stay in the team (for task owners and reminders).</p>`,{ok:'Remove login',danger:true}))return;
+    const r=await fn({action:'delete',email:m.email});if(r.error){toast('Could not remove: '+r.error,6000);return}
+    closeEdit();await load();toast('Login removed');
+  },
+  delMember:async()=>{
+    const m=S.team.find(x=>x.id===E.id);
+    if(m.role==='admin'&&admins().length<2){toast('There must be at least one admin');return}
+    if(!await modal(`<h3>Remove ${esc(m.name)}?</h3><p class="ink2">They are removed from the team${loginOf(m)?' and their login is deleted':''}. Tasks they own keep their name.</p>`,{ok:'Remove',danger:true}))return;
+    if(loginOf(m)){const r=await fn({action:'delete',email:m.email});if(r.error){toast('Could not remove login: '+r.error,6000);return}}
+    const {error}=await supa.from('team_members').delete().eq('id',m.id);if(error){toast('Could not remove: '+error.message,6000);return}
+    closeEdit();await load();toast('Removed');
+  },
+};
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el||!el.dataset.a)return;const f=A[el.dataset.a];if(f){e.preventDefault();f(el)}});
+document.addEventListener('input',e=>{const el=e.target;if(el.dataset.e&&E){E[el.dataset.e]=el.value;return}if(el.dataset.k==='q'){S.q=el.value;const p=el.selectionStart;render();const n=document.querySelector('[data-k=q]');n.focus();try{n.setSelectionRange(p,p)}catch(_){}}});
+
+async function boot(){
+  if(!window.supabase){$('#view').innerHTML='<div class="banner">Could not load – check your connection.</div>';return}
+  supa=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+  const {data}=await supa.auth.getSession();
+  if(!data||!data.session){location.href='./';return}
+  S.myEmail=((data.session.user&&data.session.user.email)||'').toLowerCase();
+  const {data:acc,error}=await supa.rpc('my_access');
+  if(error){$('#view').innerHTML=`<div class="banner">Admin mode is not set up yet. In Supabase run <b>setup-admin.sql</b> once.</div>`;return}
+  if(!acc||acc.role!=='admin'){$('#view').innerHTML=`<div class="empty"><div style="font-size:40px">🔒</div><p><b>Admins only.</b></p><p>Ask an admin if you need changes to the team or app access.</p><a class="btn" href="./">← Home</a></div>`;return}
+  S.me=acc;load();
+}
+boot();
+</script>
+</body>
+</html>

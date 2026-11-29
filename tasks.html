@@ -265,7 +265,7 @@ const LIB={
 /* ================= state ================= */
 const S={tasks:[],loaded:false,userEmail:'',
   group:'list',status:'open',list:'all',owner:'all',q:'',quick:'',
-  lastImport:null,aiOk:null,exp:new Set(),sel:new Set(),selMode:false,team:[],teamMissing:false,cats:[],catsReady:false,catsMissing:false};
+  lastImport:null,aiOk:null,isAdmin:false,exp:new Set(),sel:new Set(),selMode:false,team:[],teamMissing:false,cats:[],catsReady:false,catsMissing:false};
 let banner='';
 const GEN='General';
 const catName=t=>(t&&t.list_name)||GEN;
@@ -480,15 +480,17 @@ let sheetKind='';
 function openTeam(){
   sheetKind='team';
   let h=S.teamMissing?`<div class="banner">The Team table is not set up yet. Run <b>setup-team.sql</b> in Supabase once.</div>`:'';
+  if(!S.isAdmin)h+=`<div class="banner">Only admins can add or change team members. Ask an admin if someone is missing or their number is wrong.</div>`;
+  else h+=`<p style="margin:4px 2px 10px"><a class="btn sm" href="admin.html">⚙ Admin: app access &amp; logins</a></p>`;
   h+=`<p class="ink2 small" style="margin:4px 2px 12px">Add everyone who owns tasks. The name must match the <b>Owner</b> on tasks. A WhatsApp number lets you send reminders; a CallMeBot key lets the app send them automatically.</p>`;
   const extra=owners().filter(o=>!memberOf(o));
   S.team.forEach(m=>{
     const st=!m.phone?'<span class="nob">No WhatsApp number</span>':m.callmebot_key?'<span class="okb">✓ Auto reminders on</span>':'<span class="nob">Manual reminders only (no CallMeBot key)</span>';
-    h+=`<div class="tm"><div class="av">${esc((m.name||'?').trim().slice(0,1).toUpperCase())}</div><div class="grow" data-a="tmEdit" data-v="${m.id}" style="cursor:pointer"><div class="nm">${esc(m.name)}</div><div class="small ink2">${esc(m.phone||'')}${m.phone&&m.email?' · ':''}${esc(m.email||'')}</div><div class="small">${st}</div></div><button class="btn sm" data-a="tmEdit" data-v="${m.id}">Edit</button></div>`;
+    h+=`<div class="tm"><div class="av">${esc((m.name||'?').trim().slice(0,1).toUpperCase())}</div><div class="grow" data-a="${S.isAdmin?'tmEdit':''}" data-v="${m.id}" style="cursor:pointer"><div class="nm">${esc(m.name)}</div><div class="small ink2">${esc(m.phone||'')}${m.phone&&m.email?' · ':''}${esc(m.email||'')}</div><div class="small">${st}</div></div>${S.isAdmin?`<button class="btn sm" data-a="tmEdit" data-v="${m.id}">Edit</button>`:''}</div>`;
   });
   if(!S.team.length)h+=`<div class="empty">No team members yet.</div>`;
-  if(extra.length)h+=`<div class="grp"><h3>Owners on tasks not in the team yet</h3></div>`+extra.map(o=>`<div class="tm"><div class="av" style="background:#ecebe6;color:#777">${esc(o.slice(0,1).toUpperCase())}</div><div class="grow"><div class="nm">${esc(o)}</div><div class="small muted">No contact details</div></div><button class="btn sm primary" data-a="tmAdd" data-v="${esc(o)}">+ Add</button></div>`).join('');
-  openSheet('Team',h,`<span class="grow"></span><button class="btn primary" data-a="tmAdd" data-v="">+ Add team member</button>`);
+  if(extra.length)h+=`<div class="grp"><h3>Owners on tasks not in the team yet</h3></div>`+extra.map(o=>`<div class="tm"><div class="av" style="background:#ecebe6;color:#777">${esc(o.slice(0,1).toUpperCase())}</div><div class="grow"><div class="nm">${esc(o)}</div><div class="small muted">No contact details</div></div>${S.isAdmin?`<button class="btn sm primary" data-a="tmAdd" data-v="${esc(o)}">+ Add</button>`:''}</div>`).join('');
+  openSheet('Team',h,S.isAdmin?`<span class="grow"></span><button class="btn primary" data-a="tmAdd" data-v="">+ Add team member</button>`:'');
 }
 const CMB_HELP=`<div class="howto"><b>Turn on automatic WhatsApp reminders (CallMeBot, free)</b> – the team member does this once on their own phone:
   <ol><li>Open <a href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener">CallMeBot's WhatsApp page</a> and save the bot's phone number shown there in Contacts.</li>
@@ -496,6 +498,7 @@ const CMB_HELP=`<div class="howto"><b>Turn on automatic WhatsApp reminders (Call
   <li>The bot replies with an <b>APIKEY</b> – type that number into the box above.</li></ol>
   Reminders then arrive from CallMeBot's WhatsApp number.</div>`;
 async function editMember(m){
+  if(!S.isAdmin){toast('Only admins can change the team – ask an admin.',4000);return}
   const isNew=!m.id;let err='';
   while(true){
     const v=await modal(`<h3>${isNew?'Add team member':'Edit '+esc(m.name)}</h3>${err?`<p class="small" style="color:var(--red);font-weight:600">${esc(err)}</p>`:''}
@@ -558,6 +561,7 @@ async function remind(t){
   if(!t||!t.owner)return;
   const m=memberOf(t.owner);
   if(!m||!m.phone){
+    if(!S.isAdmin){await modal(`<h3>No WhatsApp number for ${esc(t.owner)}</h3><p class="ink2">Ask an admin to add ${esc(t.owner)} to the Team with their WhatsApp number.</p>`,{ok:'OK',cancel:null});return}
     const go=await modal(`<h3>No WhatsApp number for ${esc(t.owner)}</h3><p class="ink2">Add ${esc(t.owner)} to the Team with their WhatsApp number to send reminders.</p>`,{ok:'Add to Team'});
     if(go)editMember(m||{name:t.owner});return;
   }
@@ -1229,6 +1233,16 @@ document.addEventListener('change',e=>{
 });
 
 /* ================= boot ================= */
+/* ---- app access (set by an admin in S&D Admin) ---- */
+async function accessGuard(app,label){
+  try{const {data,error}=await supa.rpc('my_access');if(error)return {ok:true,admin:true}; // admin mode not set up yet
+    if(data&&data[app])return {ok:true,admin:data.role==='admin',name:data.name};
+    const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:2000;background:#24432f;display:flex;align-items:center;justify-content:center;padding:20px;font-family:Inter,system-ui,sans-serif';
+    d.innerHTML=`<div style="background:#fffdf8;border-radius:16px;padding:24px 22px;max-width:360px;width:100%;text-align:center"><div style="font-size:40px">🔒</div><h2 style="margin:8px 0 6px;font:600 20px Fraunces,Georgia,serif;color:#24432f">No access to ${label}</h2><p style="color:#55605a;margin:0 0 16px">${data&&data.member?'Your account doesn\'t have access to this app.':'Your login isn\'t linked to a team member yet.'} Ask an admin to switch it on.</p><a href="./" style="display:inline-block;background:#24432f;color:#fff;border-radius:10px;padding:10px 18px;text-decoration:none;font-weight:600">⌂ S&amp;D home</a></div>`;
+    document.body.appendChild(d);return {ok:false};
+  }catch(_){return {ok:true,admin:true}}
+}
+
 async function boot(){
   if(!window.supabase){document.getElementById('login').style.display='flex';document.getElementById('lmsg').textContent='Could not load – check your internet connection and reload.';return}
   supa=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
@@ -1241,6 +1255,7 @@ async function boot(){
   const {data}=await supa.auth.getSession();
   if(!data||!data.session){document.getElementById('login').style.display='flex';return}
   S.userEmail=(data.session.user&&data.session.user.email)||'';
+  const acc=await accessGuard('tasks','AIs');if(!acc.ok)return;S.isAdmin=acc.admin;
   supa.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.reload()});
   render();
   setTimeout(()=>{if(!S.loaded&&!banner)setSync('warn')},8000);

@@ -65,6 +65,7 @@ input[type=email],input[type=password]{border:1px solid var(--line);background:#
 <div class="home">
   <div class="top">
     <button class="hbtn" id="installBtn" data-a="install" style="display:none;background:var(--gold);color:#1d2420">Install app</button>
+    <a class="hbtn" id="adminBtn" href="admin.html" style="display:none;text-decoration:none">⚙ Admin</a>
     <button class="hbtn" data-a="account" aria-label="Account and sign out" style="padding:8px 10px">👤</button>
   </div>
   <div class="brand">
@@ -74,9 +75,10 @@ input[type=email],input[type=password]{border:1px solid var(--line);background:#
     <div class="sub">Langham · staff apps</div>
   </div>
   <div class="apps">
-    <a class="app" href="stock.html"><img src="stock-192.png" alt=""><b>Stock</b><span>Drinks orders, stock &amp; sales</span><div class="badge" id="bStock"></div></a>
-    <a class="app" href="tasks.html"><img src="tasks-192.png" alt=""><b>AIs</b><span>Action items &amp; tasks</span><div class="badge" id="bTasks"></div></a>
+    <a class="app" id="tStock" href="stock.html"><img src="stock-192.png" alt=""><b>Stock</b><span>Drinks orders, stock &amp; sales</span><div class="badge" id="bStock"></div></a>
+    <a class="app" id="tTasks" href="tasks.html"><img src="tasks-192.png" alt=""><b>AIs</b><span>Action items &amp; tasks</span><div class="badge" id="bTasks"></div></a>
   </div>
+  <div id="noAccess" style="display:none;max-width:420px;background:var(--card);border-radius:16px;padding:20px;text-align:center;margin-top:6px"><div style="font-size:34px">🔒</div><b>No apps switched on for you yet</b><p class="ink2 small" style="margin:6px 0 0">Ask an admin to give you access to Stock or AIs.</p></div>
   <div class="foot" id="who"></div>
 </div>
 <div id="welcome"><div class="wbox">
@@ -100,10 +102,11 @@ function modal(html,{ok='OK',cancel='Cancel',danger=false}={}){return new Promis
   document.body.appendChild(bg);const f=bg.querySelector('input');if(f)setTimeout(()=>f.focus(),30);
   bg.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b&&e.target!==bg)return;const okd=b&&b.dataset.m==='1';const v={};bg.querySelectorAll('[name]').forEach(i=>v[i.name]=i.value);bg.remove();res(okd?v:null)})})}
 
+let ACC={stock:true,tasks:true};
 async function badges(){
-  try{const {count,error}=await supa.from('orders').select('id',{count:'exact',head:true}).eq('status','ordered');
+  if(ACC.stock)try{const {count,error}=await supa.from('orders').select('id',{count:'exact',head:true}).eq('status','ordered');
     if(!error)document.getElementById('bStock').textContent=count?`${count} order${count>1?'s':''} awaiting delivery`:''}catch(_){}
-  try{const {data,error}=await supa.from('tasks').select('due_date,status').neq('status','done');
+  if(ACC.tasks)try{const {data,error}=await supa.from('tasks').select('due_date,status').neq('status','done');
     if(!error&&data){const td=today();const over=data.filter(t=>t.due_date&&t.due_date<td).length;const b=document.getElementById('bTasks');
       b.textContent=data.length?(over?`${over} overdue · ${data.length} to do`:`${data.length} to do`):'';b.classList.toggle('alert',over>0)}}catch(_){}
 }
@@ -121,6 +124,16 @@ async function boot(){
   userEmail=(data.session.user&&data.session.user.email)||'';
   document.getElementById('who').textContent='Signed in as '+userEmail;
   supa.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.reload()});
+  try{const {data:a,error}=await supa.rpc('my_access');
+    if(!error&&a){ACC=a;
+      document.getElementById('tStock').style.display=a.stock?'':'none';
+      document.getElementById('tTasks').style.display=a.tasks?'':'none';
+      if(a.stock!==a.tasks)document.querySelector('.apps').style.gridTemplateColumns='minmax(0,260px)';
+      document.querySelector('.apps').style.justifyContent='center';
+      document.getElementById('noAccess').style.display=a.stock||a.tasks?'none':'block';
+      document.getElementById('adminBtn').style.display=a.role==='admin'?'':'none';
+      if(a.name)document.getElementById('who').textContent='Signed in as '+a.name+' ('+userEmail+')';
+    }}catch(_){}
   badges();
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')badges()});
 }

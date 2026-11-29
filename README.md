@@ -9,6 +9,7 @@ Opening it shows the **S&D** home screen with two apps:
 One sign-in covers both. Long-press the S&D icon on Android to jump straight to Stock or AIs.
 
 ## Files
+- `admin.html` – S&D Admin (admins only): team, Stock/AIs access per person, create/reset/remove logins
 - `index.html` – S&D home screen (sign-in, install, the two app icons)
 - `stock.html` – the Stock app
 - `tasks.html` – the AIs (action items) app
@@ -17,6 +18,8 @@ One sign-in covers both. Long-press the S&D icon on Android to jump straight to 
 - `setup-tasks.sql` – AIs table (run once)
 - `setup-events.sql` – AIs event categories, General as default (run once)
 - `setup-subtasks.sql` – AIs sub-tasks (run once)
+- `setup-admin.sql` – admin mode: roles + per-app access enforced by database rules (run once, last)
+- `supabase/functions/admin-users/index.ts` – lets admins create/reset/remove logins (turn OFF "Verify JWT")
 - `setup-team.sql` – AIs team members + daily WhatsApp reminder schedule (run once, after deploying `reminders`)
 - `supabase/functions/reminders/index.ts` – sends WhatsApp reminders via CallMeBot (turn OFF "Verify JWT" for this function)
 - `supabase/functions/scan-tasks/index.ts` – reads photos/PDFs of task lists with AI (key kept on the server)
@@ -32,4 +35,6 @@ One sign-in covers both. Long-press the S&D icon on Android to jump straight to 
 
 Without step 2, Word, Excel, CSV and typed/pasted lists still work fully, and photos of clearly printed pages are read with basic on-device text recognition.
 
-Staff logins are managed in Supabase → Authentication → Users. Public sign-up is switched off.
+Staff logins and app access are managed in the app: S&D home → ⚙ Admin (admins only). Public sign-up is switched off.
+
+All apps share one Supabase database (items, orders, stock, usage, tasks, task_categories, team_members), so any app can use another's data when its user has access.

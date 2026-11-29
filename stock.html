@@ -264,8 +264,19 @@ async function boot(){
   const {data}=await supa.auth.getSession();
   if(!data||!data.session){showLogin();return}
   S.userEmail=data.session.user&&data.session.user.email||'';
+  if(!(await accessGuard('stock','Stock')).ok)return;
   supa.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.reload()});
   init();
+}
+
+/* ---- app access (set by an admin in S&D Admin) ---- */
+async function accessGuard(app,label){
+  try{const {data,error}=await supa.rpc('my_access');if(error)return {ok:true,admin:true}; // admin mode not set up yet
+    if(data&&data[app])return {ok:true,admin:data.role==='admin',name:data.name};
+    const d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:2000;background:#24432f;display:flex;align-items:center;justify-content:center;padding:20px;font-family:Inter,system-ui,sans-serif';
+    d.innerHTML=`<div style="background:#fffdf8;border-radius:16px;padding:24px 22px;max-width:360px;width:100%;text-align:center"><div style="font-size:40px">🔒</div><h2 style="margin:8px 0 6px;font:600 20px Fraunces,Georgia,serif;color:#24432f">No access to ${label}</h2><p style="color:#55605a;margin:0 0 16px">${data&&data.member?'Your account doesn\'t have access to this app.':'Your login isn\'t linked to a team member yet.'} Ask an admin to switch it on.</p><a href="./" style="display:inline-block;background:#24432f;color:#fff;border-radius:10px;padding:10px 18px;text-decoration:none;font-weight:600">⌂ S&amp;D home</a></div>`;
+    document.body.appendChild(d);return {ok:false};
+  }catch(_){return {ok:true,admin:true}}
 }
 async function signOut(){await supa.auth.signOut();location.reload()}
 </script>
