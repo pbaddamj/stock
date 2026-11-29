@@ -16,10 +16,11 @@ One sign-in covers both. Long-press the S&D icon on Android to jump straight to 
 - `setup.sql` – Stock tables (already run)
 - `setup-tasks.sql` – AIs table (run once)
 - `setup-events.sql` – AIs event categories, General as default (run once)
+- `setup-subtasks.sql` – AIs sub-tasks (run once)
 - `supabase/functions/scan-tasks/index.ts` – reads photos/PDFs of task lists with AI (key kept on the server)
 
 ## One-time setup for AIs
-1. **Database** – Supabase → SQL Editor → New query → paste `setup-tasks.sql` → Run. Then do the same with `setup-events.sql` (events: General + your own).
+1. **Database** – Supabase → SQL Editor → New query → paste `setup-tasks.sql` → Run. Then do the same with `setup-events.sql` (events) and `setup-subtasks.sql` (sub-tasks).
 2. **Handwriting reading** (optional, but needed for handwritten photos and PDFs):
    1. Get an AI key – either
       - Google AI Studio (aistudio.google.com) → *Get API key* (free tier; Google may use free-tier data to improve its products), or

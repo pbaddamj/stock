@@ -75,6 +75,29 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 .task.done .tt{text-decoration:line-through;color:var(--muted);font-weight:500}
 .task .meta{grid-column:2;display:flex;gap:6px;flex-wrap:wrap;align-items:center;cursor:pointer;font-size:12px;color:var(--ink2)}
 .task .mv{grid-column:3;grid-row:1/3;border:1px solid var(--line);background:#fff;border-radius:9px;padding:6px 8px;font-size:12px;font-weight:600;color:var(--green);cursor:pointer;white-space:nowrap;align-self:start}
+.ring{grid-column:1;grid-row:1/3;width:34px;height:34px;border-radius:50%;border:0;padding:0;cursor:pointer;background:conic-gradient(var(--green2) calc(var(--p)*1turn),#e3ddd0 0);display:flex;align-items:center;justify-content:center;margin-top:-2px}
+.ring span{width:26px;height:26px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--green);letter-spacing:-.02em}
+.task.done .ring span{background:var(--green2);color:#fff;font-size:15px}
+.task .tt .chev{display:inline-block;color:var(--muted);font-size:11px;margin-left:4px;transition:transform .15s}
+.task.exp .tt .chev{transform:rotate(90deg)}
+.task .side{grid-column:3;grid-row:1/3;display:flex;flex-direction:column;gap:4px;align-items:stretch}
+.task .side .mv{grid-column:auto;grid-row:auto}
+.sbar{grid-column:2;height:4px;background:#ece7db;border-radius:99px;overflow:hidden;margin-top:4px;max-width:220px}
+.sbar i{display:block;height:100%;background:var(--green2)}
+.subs{grid-column:1/4;margin:8px 0 0 0;border-top:1px dashed var(--line);padding-top:6px}
+.sub{display:flex;align-items:center;gap:10px;padding:5px 0 5px 4px}
+.sub .stick{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid #b9b2a2;background:#fff;cursor:pointer;color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center;padding:0}
+.sub.done .stick{background:var(--green2);border-color:var(--green2)}
+.sub .st{flex:1;cursor:pointer;font-size:14px}
+.sub.done .st{text-decoration:line-through;color:var(--muted)}
+.subadd{display:flex;gap:6px;margin-top:6px;padding-left:4px}
+.subadd input{flex:1}
+.esub{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.esub input[type=text]{flex:1}
+.esub .stick{flex:none;width:26px;height:26px;border-radius:7px;border:2px solid #b9b2a2;background:#fff;cursor:pointer;color:#fff;font-size:14px;padding:0}
+.esub.done .stick{background:var(--green2);border-color:var(--green2)}
+.esub.done input{text-decoration:line-through;color:var(--muted)}
+.rv .subtxt{margin-top:6px;font-size:13px}
 .evpick{display:flex;flex-direction:column;gap:6px;margin-top:6px;max-height:55vh;overflow:auto}
 .evpick button{display:flex;justify-content:space-between;align-items:center;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:11px 12px;cursor:pointer;font-weight:600}
 .evpick button.cur{border-color:var(--green2);background:var(--greenSoft);color:var(--green)}
@@ -196,7 +219,8 @@ function modal(html,{ok='OK',cancel='Cancel',danger=false}={}){
 function writeErr(e){
   console.error(e);
   const m=(e&&e.message)||'';
-  if(/relation .*tasks.* does not exist|Could not find the table/i.test(m))toast('The tasks table is not set up yet – run setup-tasks.sql in Supabase.',6000);
+  if(/subtasks/i.test(m))toast('Sub-tasks need a one-off database update – run the sub-tasks SQL in Supabase.',7000);
+  else if(/relation .*tasks.* does not exist|Could not find the table/i.test(m))toast('The tasks table is not set up yet – run setup-tasks.sql in Supabase.',6000);
   else if(/JWT|row-level|permission/i.test(m))toast('Could not save – your sign-in may have expired. Please sign out and in again.',5000);
   else toast('Could not save right now – check your connection and try again.',4000);
 }
@@ -213,7 +237,7 @@ const LIB={
 /* ================= state ================= */
 const S={tasks:[],loaded:false,userEmail:'',
   group:'list',status:'open',list:'all',owner:'all',q:'',quick:'',
-  lastImport:null,aiOk:null,cats:[],catsReady:false,catsMissing:false};
+  lastImport:null,aiOk:null,exp:new Set(),cats:[],catsReady:false,catsMissing:false};
 let banner='';
 const GEN='General';
 const catName=t=>(t&&t.list_name)||GEN;
@@ -235,6 +259,17 @@ const owners=()=>{const m={};S.tasks.forEach(t=>{if(t.owner){const k=normName(t.
 function canonOwner(o){o=String(o||'').trim().replace(/[.,;:]+$/,'');if(!o)return '';const k=normName(o);const hit=owners().find(x=>normName(x)===k);return hit||o}
 function canonList(l){l=String(l||'').trim();if(!l)return GEN;const k=normName(l);const hit=lists().find(x=>normName(x)===k);return hit||l}
 const knownList=l=>{const k=normName(l);return !!k&&lists().some(x=>normName(x)===k)};
+const subsOf=t=>Array.isArray(t&&t.subtasks)?t.subtasks:[];
+const subCount=t=>{const a=subsOf(t);return [a.filter(x=>x.done).length,a.length]};
+const mkSubs=list=>(list||[]).map(x=>typeof x==='string'?{title:x}:x).map(x=>({id:x.id||uid('s'),title:String(x.title||'').trim(),done:!!x.done})).filter(x=>x.title);
+// status follows the sub-tasks: all ticked = done, some = in progress
+function statusFromSubs(subs,status){
+  const n=subs.length,d=subs.filter(x=>x.done).length;if(!n)return status;
+  if(d===n)return 'done';
+  if(status==='done')return d?'doing':'open';
+  if(d>0&&status==='open')return 'doing';
+  return status;
+}
 function dueClass(t){if(!t.due_date||t.status==='done')return 'due';const td=today();if(t.due_date<td)return 'over';if(t.due_date<=addDays(td,2))return 'soon';return 'due'}
 
 /* ================= data ================= */
@@ -272,9 +307,11 @@ function refreshLists(){
 async function saveTask(t){
   const row={...t,updated_at:new Date().toISOString()};
   row.due_date=isoDate(row.due_date)||null;
+  row.subtasks=subsOf(row);
   if(row.status==='done'&&!row.done_at)row.done_at=new Date().toISOString();
   if(row.status!=='done')row.done_at=null;
-  const {error}=await supa.from('tasks').upsert(row);
+  let {error}=await supa.from('tasks').upsert(row);
+  if(error&&/subtasks/i.test(error.message||'')&&!row.subtasks.length){delete row.subtasks;({error}=await supa.from('tasks').upsert(row))} // DB not updated yet
   if(error)throw error;
   const i=S.tasks.findIndex(x=>x.id===row.id);if(i>=0)S.tasks[i]=row;else S.tasks.push(row);
   refreshLists();
@@ -297,7 +334,7 @@ function filtered(){
     if(S.quick==='over'&&!(t.due_date&&t.due_date<td&&t.status!=='done'))return false;
     if(S.quick==='week'&&!(t.due_date&&t.due_date>=td&&t.due_date<=addDays(td,7)&&t.status!=='done'))return false;
     if(S.quick==='noown'&&(t.owner||t.status==='done'))return false;
-    if(q&&!(t.title+' '+t.details+' '+t.owner+' '+catName(t)+' '+t.section).toLowerCase().includes(q))return false;
+    if(q&&!(t.title+' '+t.details+' '+t.owner+' '+catName(t)+' '+t.section+' '+subsOf(t).map(x=>x.title).join(' ')).toLowerCase().includes(q))return false;
     return true;
   });
 }
@@ -366,12 +403,22 @@ function taskRow(t){
   if(t.priority==='high')meta.push(`<span class="pill high">Urgent</span>`);
   if(S.group!=='list'&&S.list==='all')meta.push(`<span>${catName(t)===GEN?'📌':'🎉'} ${esc(catName(t))}</span>`);
   if(t.section&&S.group==='list')meta.push(`<span class="muted">${esc(t.section)}</span>`);
-  return `<div class="task ${t.status}" data-id="${t.id}">
-    <button class="tick" data-a="tick" aria-label="Mark done">${t.status==='done'?'✓':''}</button>
-    <button class="mv" data-a="moveTask" title="Move to another event" aria-label="Move to another event">⇄ Move</button>
-    <div class="tt" data-a="edit">${esc(t.title)}</div>
-    <div class="meta" data-a="edit">${meta.join('')}</div>
+  const [d,n]=subCount(t);const exp=S.exp.has(t.id);
+  const left=n?`<button class="ring" data-a="expand" style="--p:${d/n}" aria-label="Show sub-tasks">${t.status==='done'?'<span>✓</span>':`<span>${d}/${n}</span>`}</button>`
+             :`<button class="tick" data-a="tick" aria-label="Mark done">${t.status==='done'?'✓':''}</button>`;
+  let subs='';
+  if(exp){
+    subs=`<div class="subs">${subsOf(t).map(x=>`<div class="sub ${x.done?'done':''}" data-sid="${x.id}"><button class="stick" data-a="subTick" aria-label="Tick sub-task">${x.done?'✓':''}</button><span class="st" data-a="subEdit">${esc(x.title)}</span></div>`).join('')}
+      <div class="subadd"><input type="text" data-subadd placeholder="Add a sub-task…" enterkeyhint="done"><button class="btn sm" data-a="subAdd">Add</button></div></div>`;
+  }
+  return `<div class="task ${t.status} ${exp?'exp':''}" data-id="${t.id}">
+    ${left}
+    <div class="side"><button class="mv" data-a="moveTask" title="Move to another event">⇄ Move</button>${n?'':`<button class="mv" data-a="expand" title="Split into sub-tasks">＋ Sub-task</button>`}</div>
+    <div class="tt" data-a="${n?'expand':'edit'}">${esc(t.title)}${n?'<span class="chev">▶</span>':''}</div>
+    <div class="meta" data-a="edit">${meta.join('')}${n?`<span class="muted">${d} of ${n} done</span>`:''}</div>
+    ${n?`<div class="sbar" data-a="expand"><i style="width:${Math.round(d/n*100)}%"></i></div>`:''}
     ${t.details?`<div class="det" data-a="edit">${esc(t.details)}</div>`:''}
+    ${subs}
   </div>`;
 }
 
@@ -382,6 +429,35 @@ function openSheet(title,body,foot){
   sh.classList.add('open');document.body.style.overflow='hidden';sh.scrollTop=0;
 }
 function closeSheet(){$('#sheet').classList.remove('open');$('#sheet').innerHTML='';document.body.style.overflow='';IMP=null;render()}
+
+/* ---------- sub-tasks on the main list ---------- */
+async function updateSubs(t,subs,focusAdd){
+  const prev={subtasks:subsOf(t),status:t.status,done_at:t.done_at};
+  const status=statusFromSubs(subs,t.status);
+  try{
+    await saveTask({...t,subtasks:subs,status});
+    if(!subs.length)S.exp.delete(t.id);
+    render();
+    if(focusAdd){const i=document.querySelector(`.task[data-id="${t.id}"] [data-subadd]`);if(i)i.focus()}
+    if(status==='done'&&prev.status!=='done')toast('All sub-tasks done – task completed ✓',5000,{label:'Undo',run:async()=>{try{await saveTask({...S.tasks.find(x=>x.id===t.id),...prev});render()}catch(e){writeErr(e)}}});
+    else if(prev.status==='done'&&status!=='done')toast('Task re-opened');
+  }catch(e){writeErr(e)}
+}
+const taskOfEl=el=>S.tasks.find(x=>x.id===el.closest('.task').dataset.id);
+async function subAddFrom(el){
+  const t=taskOfEl(el);const inp=el.closest('.task').querySelector('[data-subadd]');const v=(inp&&inp.value||'').trim();
+  if(!v){inp&&inp.focus();return}
+  // several at once: one per line or separated by ;
+  const add=v.split(/\n|;/).map(x=>x.trim()).filter(Boolean).map(title=>({id:uid('s'),title,done:false}));
+  await updateSubs(t,[...subsOf(t),...add],true);
+}
+async function subEdit(el){
+  const t=taskOfEl(el);const sid=el.closest('.sub').dataset.sid;const x=subsOf(t).find(z=>z.id===sid);if(!x)return;
+  const v=await modal(`<h3>Sub-task</h3><label class="fl">Text<input type="text" name="title" value="${esc(x.title)}"></label><label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px"><input type="checkbox" name="del" style="width:20px;height:20px;accent-color:#b23a32"> Delete this sub-task</label>`,{ok:'Save'});
+  if(!v)return;
+  const subs=v.del||!v.title.trim()?subsOf(t).filter(z=>z.id!==sid):subsOf(t).map(z=>z.id===sid?{...z,title:v.title.trim()}:z);
+  await updateSubs(t,subs);
+}
 
 /* ---------- move a task to another event ---------- */
 function pickEvent(current,title){
@@ -454,18 +530,36 @@ function editTask(t){
       <label class="fl">Event / category${catSelect('data-e="list_name"',catName(E))}</label>
       <label class="fl">Section<input type="text" data-e="section" value="${esc(E.section)}" placeholder="optional"></label>
     </div>
-    <label class="fl" style="margin-bottom:12px">Details / notes<textarea data-e="details" rows="4" placeholder="Extra info, quantities, updates…">${esc(E.details)}</textarea></label>
+    <div class="fl" style="margin-bottom:12px">Sub-tasks <span class="muted" style="font-weight:400">– the task completes itself when every sub-task is ticked</span><div id="esubs" style="margin-top:4px"></div></div>
+    <label class="fl" style="margin-bottom:12px">Details / notes<textarea data-e="details" rows="3" placeholder="Extra info, quantities, updates…">${esc(E.details)}</textarea></label>
     <div class="fl" style="margin-bottom:12px">Status ${seg('status',[['open','To do'],['doing','In progress'],['done','Done']])}</div>
     <div class="fl" style="margin-bottom:12px">Priority ${seg('priority',[['low','Low'],['normal','Normal'],['high','Urgent']])}</div>
     ${E.isNew?'':`<p class="small muted">Source: ${esc(E.source||'–')}${E.created_by?' · added by '+esc(E.created_by):''}${E.created_at?' · '+new Date(E.created_at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):''}</p>`}`;
   const foot=`<span class="grow"></span>${E.isNew?'':`<button class="btn danger" data-a="delTask">Delete</button>`}<button class="btn primary" data-a="saveEdit">Save</button>`;
+  E.subtasks=subsOf(E).map(x=>({...x}));
   openSheet(E.isNew?'New task':'Edit task',body,foot);
+  renderEditSubs();
   if(E.isNew)setTimeout(()=>{const f=document.querySelector('[data-e=title]');f&&f.focus()},50);
+}
+function renderEditSubs(){
+  const box=$('#esubs');if(!box)return;
+  box.innerHTML=E.subtasks.map((x,i)=>`<div class="esub ${x.done?'done':''}" data-es="${i}"><button class="stick" data-a="esTick">${x.done?'✓':''}</button><input type="text" data-est value="${esc(x.title)}"><button class="btn sm" data-a="esDel" aria-label="Remove">✕</button></div>`).join('')
+    +`<div class="esub"><span style="width:26px;text-align:center;color:var(--muted);font-size:18px">＋</span><input type="text" data-esadd placeholder="Add a sub-task…" enterkeyhint="done"><button class="btn sm" data-a="esAdd">Add</button></div>`;
+}
+function esAdd(){
+  const i=document.querySelector('[data-esadd]');const v=(i&&i.value||'').trim();if(!v){i&&i.focus();return}
+  v.split(/\n|;/).map(x=>x.trim()).filter(Boolean).forEach(title=>E.subtasks.push({id:uid('s'),title,done:false}));
+  renderEditSubs();const n=document.querySelector('[data-esadd]');n&&n.focus();
 }
 async function saveEdit(){
   if(!E.title.trim()){toast('Please type the task first');return}
   const t={...E};delete t.isNew;
   t.title=t.title.trim();t.owner=canonOwner(t.owner);t.list_name=canonList(t.list_name);
+  const pend=document.querySelector('[data-esadd]');if(pend&&pend.value.trim()){pend.value.split(/\n|;/).map(x=>x.trim()).filter(Boolean).forEach(title=>t.subtasks.push({id:uid('s'),title,done:false}))}
+  t.subtasks=(t.subtasks||[]).filter(x=>x.title.trim());
+  if(t._statusTouched&&t.status==='done')t.subtasks.forEach(x=>x.done=true); // marking the task done ticks everything
+  else t.status=statusFromSubs(t.subtasks,t.status);
+  delete t._statusTouched;
   try{await saveTask(t);toast('Saved');closeSheet()}catch(e){writeErr(e)}
 }
 
@@ -610,7 +704,8 @@ function cleanRows(rows){
     if(seen.has(k))continue;seen.add(k);
     const dup=existing.has(k);
     let status=r.done===true||r.status==='done'?'done':(r.status==='doing'?'doing':'open');
-    out.push({on:!dup,dup,title,details:String(r.details||'').trim(),owner:canonOwner(r.owner),due:isoDate(r.due)||'',list,section:String(r.section||'').trim(),status,confidence:r.confidence||'medium',src:r.src});
+    const subs=mkSubs(r.subtasks).map(x=>x.title);
+    out.push({on:!dup,dup,title,subsText:subs.join('\n'),details:String(r.details||'').trim(),owner:canonOwner(r.owner),due:isoDate(r.due)||'',list,section:String(r.section||'').trim(),status,confidence:r.confidence||'medium',src:r.src});
   }
   IMP.suggest=Object.keys(heads).sort((a,b)=>heads[b]-heads[a])[0]||'';
   IMP.suggestHit='';
@@ -643,6 +738,7 @@ function renderReview(){
           <input type="text" data-rf="details" value="${esc(r.details)}" placeholder="Details (optional)">
           ${catSelect('data-rf="list"',r.list)}
         </div>
+        ${r.subsText||r.showSubs?`<label class="fl subtxt">Sub-tasks (one per line)<textarea data-rf="subsText" rows="${Math.min(8,Math.max(2,r.subsText.split('\n').length))}">${esc(r.subsText)}</textarea></label>`:`<button class="btn sm" data-a="rvSubs" style="margin-top:6px">＋ Sub-tasks</button>`}
         <div class="note">${[r.dup?'Already in the app':'',r.status==='done'?'Crossed out on the page – will be added as done':'',r.confidence==='low'?'Hard to read – please check':'',r.section?'Section: '+esc(r.section):'',IMP.files.length+(IMP.text.trim()?1:0)>1?'From: '+esc(r.src):''].filter(Boolean).join(' · ')}</div>
       </div>
     </div>`;
@@ -654,11 +750,12 @@ function updReviewFoot(){const n=IMP.rows.filter(r=>r.on).length;const b=documen
 async function commitImport(){
   const rows=IMP.rows.filter(r=>r.on&&r.title.trim());if(!rows.length)return;
   const imp=uid('i');const now=Date.now();
-  const recs=rows.map((r,i)=>({id:uid('t'),title:r.title.trim(),details:r.details,owner:canonOwner(r.owner),due_date:isoDate(r.due)||null,list_name:canonList(r.list),section:r.section,status:r.status,priority:'normal',
+  const recs=rows.map((r,i)=>({id:uid('t'),title:r.title.trim(),subtasks:mkSubs(String(r.subsText||'').split('\n')).map(x=>({...x,done:r.status==='done'})),details:r.details,owner:canonOwner(r.owner),due_date:isoDate(r.due)||null,list_name:canonList(r.list),section:r.section,status:r.status,priority:'normal',
     source:(/\.(jpe?g|png|webp|heic|heif)$/i.test(r.src)?'Scan: ':'Import: ')+r.src,import_id:imp,created_by:S.userEmail,done_at:r.status==='done'?new Date().toISOString():null,
     created_at:new Date(now+i).toISOString(),updated_at:new Date().toISOString()}));
   const b=document.querySelector('[data-a=commitImport]');if(b){b.disabled=true;b.textContent='Saving…'}
-  const {error}=await supa.from('tasks').insert(recs);
+  let {error}=await supa.from('tasks').insert(recs);
+  if(error&&/subtasks/i.test(error.message||'')&&recs.every(r=>!r.subtasks.length)){recs.forEach(r=>delete r.subtasks);({error}=await supa.from('tasks').insert(recs))}
   if(error){writeErr(error);updReviewFoot();return}
   S.tasks.push(...recs);refreshLists();
   const srcs=[...new Set(rows.map(r=>r.src))];
@@ -767,6 +864,7 @@ function heuristicParse(text,listDefault){
     if(!bm&&(/:$/.test(l)||dOnly||(/^for\b/i.test(l)&&l.split(/\s+/).length<=4))){
       section=l.replace(/[:\-–\s]+$/,'');if(dOnly&&!listDefault&&!list)list=section;continue;
     }
+    if(last&&indented&&bm){(last.subtasks=last.subtasks||[]).push(l.replace(/[.,;:\s]+$/,''));continue}
     if(last&&(indented&&!bm||(!bm&&/^[a-z(+&]/.test(l)))){last.details=(last.details?last.details+'\n':'')+l;continue}
     let title=l,due='',owner='',details='';
     const parts=title.split(/\s*(?:->|→|⇒|=>|➔)\s*/);
@@ -791,7 +889,7 @@ function ownerText(o){
   const ts=sortTasks(S.tasks.filter(t=>t.status!=='done'&&normName(t.owner)===normName(o)));
   let s=`Hi ${o}, your action items – The Shepherd and Dog:\n`;
   let cur=null;
-  ts.forEach(t=>{if(catName(t)!==cur){cur=catName(t);s+=`\n*${cur}*\n`}s+=`• ${t.title}${t.due_date?` – by ${nice(t.due_date)}`:''}${t.details?` (${t.details.replace(/\n/g,'; ')})`:''}\n`});
+  ts.forEach(t=>{if(catName(t)!==cur){cur=catName(t);s+=`\n*${cur}*\n`}s+=`• ${t.title}${t.due_date?` – by ${nice(t.due_date)}`:''}${t.details?` (${t.details.replace(/\n/g,'; ')})`:''}\n`;subsOf(t).filter(x=>!x.done).forEach(x=>s+=`   ◦ ${x.title}\n`)});
   return s;
 }
 async function shareOwner(o){
@@ -800,8 +898,8 @@ async function shareOwner(o){
   window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');
 }
 function exportCsv(){
-  const rows=[['Task','Owner','Due date','Event','Section','Status','Priority','Details','Source','Added']];
-  sortTasks(filtered()).forEach(t=>rows.push([t.title,t.owner,t.due_date||'',catName(t),t.section,t.status,t.priority,t.details,t.source,(t.created_at||'').slice(0,10)]));
+  const rows=[['Task','Owner','Due date','Event','Section','Status','Priority','Sub-tasks','Details','Source','Added']];
+  sortTasks(filtered()).forEach(t=>rows.push([t.title,t.owner,t.due_date||'',catName(t),t.section,t.status,t.priority,subsOf(t).map(x=>(x.done?'[x] ':'[ ] ')+x.title).join('; '),t.details,t.source,(t.created_at||'').slice(0,10)]));
   const csv=rows.map(r=>r.map(c=>`"${String(c??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
   dl(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}),`action-items-${today()}.csv`);
 }
@@ -817,7 +915,7 @@ async function exportPdf(){
   let y=26;
   for(const g of Object.keys(groups).sort()){
     doc.autoTable({startY:y,head:[[{content:g,colSpan:5,styles:{fillColor:[36,67,47],fontStyle:'bold'}}],['✓','Task','Owner','Due','Notes']],
-      body:groups[g].map(t=>[t.status==='done'?'X':'',t.title,S.group==='owner'?catName(t):(t.owner||''),t.due_date?nice(t.due_date):'',t.details||'']),
+      body:groups[g].map(t=>[t.status==='done'?'X':'',t.title+subsOf(t).map(x=>`\n   ${x.done?'[x]':'[  ]'} ${x.title}`).join(''),S.group==='owner'?catName(t):(t.owner||''),t.due_date?nice(t.due_date):'',t.details||'']),
       styles:{fontSize:9,cellPadding:2,valign:'top'},headStyles:{fillColor:[228,236,228],textColor:20},columnStyles:{0:{cellWidth:8,halign:'center'},1:{cellWidth:70},2:{cellWidth:28},3:{cellWidth:24}},margin:{left:14,right:14}});
     y=doc.lastAutoTable.finalY+6;
   }
@@ -832,10 +930,18 @@ const A={
   tick:async el=>{const t=S.tasks.find(x=>x.id===el.closest('.task').dataset.id);if(!t)return;const prev=t.status;
     const n={...t,status:t.status==='done'?'open':'done'};
     try{await saveTask(n);render();if(n.status==='done')toast('Done ✓',3500,{label:'Undo',run:async()=>{try{await saveTask({...n,status:prev});render()}catch(e){writeErr(e)}}})}catch(e){writeErr(e)}},
+  expand:el=>{const id=el.closest('.task').dataset.id;if(S.exp.has(id))S.exp.delete(id);else S.exp.add(id);render();
+    const t=S.tasks.find(x=>x.id===id);if(S.exp.has(id)&&!subsOf(t).length){const i=document.querySelector(`.task[data-id="${id}"] [data-subadd]`);if(i)i.focus()}},
+  subTick:el=>{const t=taskOfEl(el);const sid=el.closest('.sub').dataset.sid;updateSubs(t,subsOf(t).map(x=>x.id===sid?{...x,done:!x.done}:x))},
+  subAdd:el=>subAddFrom(el),
+  subEdit:el=>subEdit(el),
   moveTask:el=>moveTask(S.tasks.find(x=>x.id===el.closest('.task').dataset.id)),
   edit:el=>editTask(S.tasks.find(x=>x.id===el.closest('.task').dataset.id)),
   newTask:()=>editTask(null),
-  eseg:el=>{E[el.dataset.k]=el.dataset.v;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el))},
+  esTick:el=>{const i=+el.closest('[data-es]').dataset.es;E.subtasks[i].done=!E.subtasks[i].done;renderEditSubs()},
+  esDel:el=>{E.subtasks.splice(+el.closest('[data-es]').dataset.es,1);renderEditSubs()},
+  esAdd:()=>esAdd(),
+  eseg:el=>{if(el.dataset.k==='status')E._statusTouched=true;E[el.dataset.k]=el.dataset.v;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el))},
   saveEdit:()=>saveEdit(),
   delTask:async()=>{if(!await modal(`<h3>Delete this task?</h3><p class="ink2">${esc(E.title)}</p>`,{ok:'Delete',danger:true}))return;try{await deleteTasks([E.id]);closeSheet();toast('Deleted')}catch(e){writeErr(e)}},
   closeSheet:()=>{if(IMP&&IMP.step==='review'&&IMP.rows.some(r=>r.on)){modal('<h3>Discard these tasks?</h3><p class="ink2">They have not been added yet.</p>',{ok:'Discard',danger:true}).then(ok=>ok&&closeSheet());return}closeSheet()},
@@ -852,6 +958,7 @@ const A={
     if(!knownList(name)){try{n=(await saveCat({id:uid('c'),name,event_date:parseDateTxt(name)||null,archived:false})).name}catch(e){if(!e.silent)writeErr(e);return}}
     IMP.list=canonList(n);IMP.rows.forEach(r=>r.list=IMP.list);IMP.suggest='';renderReview();toast('Event created')},
   noSuggest:()=>{IMP.suggest='';renderReview()},
+  rvSubs:el=>{const i=+el.closest('[data-r]').dataset.r;IMP.rows[i].showSubs=true;const keep=$('#sheet').scrollTop;renderReview();$('#sheet').scrollTop=keep;const ta=document.querySelector(`[data-r="${i}"] [data-rf=subsText]`);ta&&ta.focus()},
   pickCamera:()=>$('#fCamera').click(),
   pickGallery:()=>$('#fGallery').click(),
   pickFiles:()=>$('#fFiles').click(),
@@ -872,11 +979,17 @@ let qT=null;
 document.addEventListener('input',e=>{
   const el=e.target;
   if(el.value==='__new')return;
+  if(el.matches('[data-est]')&&E){E.subtasks[+el.closest('[data-es]').dataset.es].title=el.value;return}
   if(el.dataset.e&&E){E[el.dataset.e]=el.value;return}
   if(el.dataset.i&&IMP){IMP[el.dataset.i]=el.value;if(el.dataset.i==='text'){const b=document.querySelector('[data-a=runImport]');if(b)b.disabled=!(IMP.files.some(f=>f.kind!=='other')||IMP.text.trim())}return}
   if(el.dataset.rf&&IMP){const i=+el.closest('[data-r]').dataset.r;const r=IMP.rows[i];
     if(el.dataset.rf==='on'){r.on=el.checked;el.closest('.rv').classList.toggle('off',!r.on);updReviewFoot()}else r[el.dataset.rf]=el.value;return}
   if(el.dataset.k==='q'){S.q=el.value;clearTimeout(qT);qT=setTimeout(()=>{const pos=el.selectionStart;render();const n=document.querySelector('[data-k=q]');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}},250)}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter')return;const el=e.target;
+  if(el.matches('[data-subadd]')){e.preventDefault();subAddFrom(el)}
+  else if(el.matches('[data-esadd]')){e.preventDefault();esAdd()}
 });
 document.addEventListener('change',e=>{
   const el=e.target;

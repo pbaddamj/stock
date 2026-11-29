@@ -26,7 +26,10 @@ Rules:
 - One task per actionable line or bullet. Keep the wording short and clean (fix obvious spelling, keep names as written).
 - "→ 1st Dec", "by 1st", "before 1st", "due …" give the due date. An arrow followed by nothing useful is just a bullet.
 - A trailing name or initials after a dash, e.g. "Floor plan finalising – P.B" or "Stock drinks – Chintu", is the OWNER. Also "Owner: X", "(X)", "X to do …".
-- Lines indented under a task, or sub-points like "Chef → 1+7", "FOH → 3+3+2", "White shirt + Black trousers", belong in that task's details – not separate tasks.
+- Sub-points under a task:
+  * If they are separate things to DO or GET to complete the parent (a checklist, e.g. items to ask a supplier for, things to buy, steps), put them in that task's "subtasks" list.
+  * If they are just information (quantities like "Chef → 1+7", "FOH → 3+3+2", descriptions like "White shirt + Black trousers", "Black round or rectangle"), put them in "details".
+  * A line like "Drop a mail to Marquee before 1st" followed by a list of items means those items are sub-tasks of that line.
 - A note that qualifies the lines above it (e.g. "For All Festive orders") goes into the details of the tasks it refers to, not a task itself.
 - Headings such as "25th December", "For 25th", "General", "Bar" are list or section names, not tasks. Put the event/page heading in "list" and a sub-heading in "section".
 - A completely crossed-out line: include it with "done": true. Crossed-out single words inside a line: ignore those words.
@@ -37,7 +40,7 @@ Rules:
 ${listHint ? `- The user says these tasks belong to the list "${listHint}" unless the page clearly says otherwise.` : ""}
 
 Reply with JSON only, no other text, in exactly this shape:
-{"tasks":[{"title":"","details":"","owner":"","due":"YYYY-MM-DD or empty","list":"","section":"","done":false,"confidence":"high|medium|low"}]}`;
+{"tasks":[{"title":"","details":"","subtasks":["",""],"owner":"","due":"YYYY-MM-DD or empty","list":"","section":"","done":false,"confidence":"high|medium|low"}]}`;
 }
 
 type FileIn = { name?: string; mime: string; data: string };
