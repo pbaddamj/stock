@@ -21,10 +21,17 @@ const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") || SERVICE;
 const APP = Deno.env.get("APP_URL") || "https://pbaddamj.github.io/stock/tasks.html";
 
-const db = (path: string, init: RequestInit = {}) =>
+// userAuth: the signed-in person's "Bearer …" token. With it, the database is read with that
+// person's normal staff access (same as the app). Without it (daily job) the server key is used.
+const db = (path: string, init: RequestInit = {}, userAuth = "") =>
   fetch(`${URL_}/rest/v1/${path}`, {
     ...init,
-    headers: { apikey: SERVICE, authorization: `Bearer ${SERVICE}`, "content-type": "application/json", ...(init.headers || {}) },
+    headers: {
+      apikey: userAuth ? ANON : SERVICE,
+      authorization: userAuth || `Bearer ${SERVICE}`,
+      "content-type": "application/json",
+      ...(init.headers || {}),
+    },
   });
 const norm = (s: string) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const londonDate = (offsetDays = 0) =>
@@ -46,8 +53,8 @@ async function sendWhatsApp(m: Member, text: string) {
     throw new Error("CallMeBot: " + body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160));
 }
 
-async function members(): Promise<Member[]> {
-  const r = await db("team_members?select=id,name,phone,callmebot_key");
+async function members(userAuth = ""): Promise<Member[]> {
+  const r = await db("team_members?select=id,name,phone,callmebot_key", {}, userAuth);
   if (!r.ok) throw new Error("team_members: " + (await r.text()));
   return await r.json();
 }
@@ -103,7 +110,8 @@ Deno.serve(async (req) => {
 
     const who = await signedInEmail(req);
     if (!who) return json({ error: "not_signed_in" }, 401);
-    const ms = await members();
+    const ua = req.headers.get("authorization") || "";
+    const ms = await members(ua);
 
     if (body.mode === "test") {
       const m = ms.find((x) => x.id === body.memberId);
@@ -115,7 +123,8 @@ Deno.serve(async (req) => {
     }
 
     if (body.mode === "task") {
-      const r = await db(`tasks?select=id,title,owner,due_date,list_name,subtasks,reminded_due,priority&id=eq.${encodeURIComponent(body.taskId)}`);
+      const r = await db(`tasks?select=id,title,owner,due_date,list_name,subtasks,reminded_due,priority&id=eq.${encodeURIComponent(body.taskId)}`, {}, ua);
+      if (!r.ok) throw new Error("tasks: " + (await r.text()));
       const t: Task | undefined = (await r.json())[0];
       if (!t) return json({ error: "not_found" }, 404);
       const m = findMember(ms, t.owner);
@@ -124,7 +133,7 @@ Deno.serve(async (req) => {
       const text = String(body.text || "").slice(0, 1500) ||
         `🔔 *Reminder – The Shepherd and Dog*\nHi ${m.name}, a reminder about:\n\n${taskLines(t)}${t.due_date ? `\nDue: ${niceDate(t.due_date)}` : ""}\n\nOpen AIs: ${APP}`;
       await sendWhatsApp(m, text);
-      await db(`tasks?id=eq.${encodeURIComponent(t.id)}`, { method: "PATCH", body: JSON.stringify({ last_reminded_at: new Date().toISOString() }) });
+      await db(`tasks?id=eq.${encodeURIComponent(t.id)}`, { method: "PATCH", body: JSON.stringify({ last_reminded_at: new Date().toISOString() }) }, ua);
       return json({ ok: true, to: m.name });
     }
     return json({ error: "unknown mode" }, 400);

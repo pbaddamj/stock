@@ -16,6 +16,9 @@ drop policy if exists "staff full access" on public.team_members;
 create policy "staff full access" on public.team_members for all to authenticated using (true) with check (true);
 revoke all on public.team_members from anon;
 grant select, insert, update, delete on public.team_members to authenticated;
+-- the daily reminder job runs on the server and needs to read the team and update tasks
+grant select on public.team_members to service_role;
+grant select, update on public.tasks to service_role;
 
 -- Remember which reminders were sent, so nobody is reminded twice for the same due date
 alter table public.tasks add column if not exists reminded_due date;
