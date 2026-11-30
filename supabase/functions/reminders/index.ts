@@ -71,7 +71,7 @@ async function signedInEmail(req: Request) {
 const stars = (p: string) => (p === "high" ? " ⭐⭐⭐" : "");
 
 function taskLines(t: Task) {
-  let s = `• ${t.title}${stars(t.priority)}${t.list_name && t.list_name !== "General" ? ` _(${t.list_name})_` : ""}\n`;
+  let s = `• ${t.title}${stars(t.priority)}${t.list_name && !/^(general|regular)$/i.test(t.list_name) ? ` _(${t.list_name})_` : ""}\n`;
   (t.subtasks || []).filter((x) => !x.done).forEach((x) => (s += `   ◦ ${x.title}\n`));
   return s;
 }
