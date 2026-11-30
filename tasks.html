@@ -271,10 +271,10 @@ const S={tasks:[],loaded:false,userEmail:'',
   group:'list',status:'open',list:'all',owner:'all',q:'',quick:'',
   lastImport:null,aiOk:null,isAdmin:false,exp:new Set(),sel:new Set(),selMode:false,team:[],teamMissing:false,cats:[],catsReady:false,catsMissing:false};
 let banner='';
-const GEN='Regular';
-const isGen=n=>{const k=normName(n);return !k||k==='general'||k==='regular'}; // 'General' was the old name
+const GEN='General';
+const isGen=n=>{const k=normName(n);return !k||k==='general'||k==='regular'}; // treat a briefly-used 'Regular' as General too
 const catName=t=>{const n=(t&&t.list_name)||'';return isGen(n)?GEN:n};
-function catsAll(){ // Regular first, then dated events (soonest first), then undated A-Z
+function catsAll(){ // General first, then dated events (soonest first), then undated A-Z
   const m=new Map();m.set(normName(GEN),{id:'general',name:GEN,general:true});
   const live=S.cats.filter(c=>!c.archived&&!isGen(c.name))
     .sort((a,b)=>(a.event_date||'9999').localeCompare(b.event_date||'9999')||a.name.localeCompare(b.name));
@@ -283,7 +283,7 @@ function catsAll(){ // Regular first, then dated events (soonest first), then un
   return [...m.values()];
 }
 const lists=()=>catsAll().map(c=>c.name);
-// colours for group headers: events and owners each get their own, Regular is always green
+// colours for group headers: events and owners each get their own, General is always green
 const PAL=[['#2f5a3e','#e4ece4'],['#2a5fa8','#e3edf9'],['#8a3fa8','#f2e6f8'],['#b45a14','#fbe9d9'],['#1f7a7a','#dcf0ee'],['#b0365f','#f9e3eb'],['#3a46a8','#e5e7f8'],['#5f7a1f','#edf1d8'],['#7a4f2a','#f1e6da'],['#475569','#e6e9ee']];
 const DUEPAL={Overdue:['#b23a32','#f8e2df'],Today:['#b7791f','#fbefd9'],'Next 7 days':['#2a5fa8','#e3edf9'],Later:['#475569','#e6e9ee'],'No date':['#6b7280','#ecebe6'],Done:['#2f5a3e','#e4ece4']};
 const catColor=n=>{const i=lists().map(normName).indexOf(normName(canonList(n)));return PAL[(i<0?0:i)%PAL.length]};
