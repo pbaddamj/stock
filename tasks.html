@@ -69,6 +69,32 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 .grp h3{font-size:16px;color:var(--gc,var(--ink2));margin:0;font-weight:700;flex:1;line-height:1.25}
 .grp h3 .cnt{font-size:12px;font-weight:600;color:var(--ink2);margin-left:4px;white-space:nowrap}
 .gwrap .task{border-left:4px solid var(--gc)}
+.track{grid-column:1/4;display:flex;align-items:flex-start;margin-top:10px;padding:8px 4px 2px;border-top:1px dashed var(--line)}
+.track .st{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;border:0;background:none;padding:0 2px;cursor:pointer;position:relative}
+.track .st:not(:first-child)::before{content:'';position:absolute;top:13px;right:50%;width:100%;height:3px;background:#e3ddd0;z-index:0}
+.track .st.done:not(:first-child)::before,.track .st.cur:not(:first-child)::before,.track .st.fin:not(:first-child)::before,.track .st.late:not(:first-child)::before{background:var(--green2)}
+.track .dot{position:relative;z-index:1;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;background:#fff;border:2px solid #cfc7b4;color:#8a928c}
+.track .lb{font-size:12.5px;font-weight:700;margin-top:4px;color:var(--ink2)}
+.track .sb{font-size:11px;color:var(--muted);margin-top:1px;line-height:1.25;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.track .done .dot{background:var(--green2);border-color:var(--green2);color:#fff}
+.track .cur .dot{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 0 0 4px var(--blueSoft)}
+.track .cur .lb{color:var(--blue)}
+.track .cur{background:var(--blueSoft);border-radius:12px;padding:4px 2px 6px}
+.track .fin .dot{background:var(--green2);border-color:var(--green2);color:#fff;box-shadow:0 0 0 4px var(--greenSoft)}
+.track .fin .lb{color:var(--green2)}
+.track .fin{background:var(--greenSoft);border-radius:12px;padding:4px 2px 6px}
+.track .late .dot{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 0 0 4px var(--redSoft)}
+.track .late .lb,.track .late .sb{color:var(--red)}
+.track .late{background:var(--redSoft);border-radius:12px;padding:4px 2px 6px}
+.track .bad .dot{border-color:var(--red);color:var(--red)}
+.track .bad .lb{color:var(--red)}
+.pitems{grid-column:2;font-size:13px;color:var(--ink2);cursor:pointer}
+.psec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px;scroll-margin-top:70px}
+.psec h3{margin:0 0 10px;font-size:16px;display:flex;align-items:center;gap:8px}
+.psec.focus{border-color:var(--blue);box-shadow:0 0 0 3px var(--blueSoft)}
+.pitem{display:flex;gap:6px;margin-bottom:6px;align-items:center}
+.pitem input[type=text]{flex:1}
+.pitem input.q{flex:none;width:74px}
 .pstage{border:1px solid #c6d8c6;background:var(--greenSoft);color:var(--green);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;cursor:pointer;line-height:1.6}
 .pstage.order{border-color:#b9cdea;background:var(--blueSoft);color:var(--blue)}
 .pill.ordered{background:var(--blueSoft);color:var(--blue)}
@@ -287,6 +313,22 @@ const FIXED=[{id:'general',name:'General',icon:'📌',fixed:true,general:true},{
 const isPurTask=t=>catName(t)===PUR;
 // Purchases go To buy -> Ordered (optional delivery date) -> Received, stored on the task's status
 const PURL={open:'To buy',doing:'Ordered',done:'Received'};
+const purOf=t=>(t&&t.purchase&&typeof t.purchase==='object'&&!Array.isArray(t.purchase))?t.purchase:{};
+const purItems=t=>{const p=purOf(t);return Array.isArray(p.items)?p.items:subsOf(t).map(x=>({id:x.id,title:x.title,qty:''}))};
+const myName=()=>{const m=S.team.find(x=>(x.email||'').toLowerCase()===String(S.userEmail||'').toLowerCase());return m?m.name:(S.userEmail||'').split('@')[0]};
+function purTrack(t,interactive=true){
+  const p=purOf(t),o=p.order||{},r=p.receipt||{},st=t.status,items=purItems(t);
+  const cancelled=st==='open'&&o.status==='cancelled';
+  const late=st==='doing'&&t.delivery_date&&t.delivery_date<today();
+  const steps=[
+    {k:'buy',n:1,label:'To buy',sub:items.length?`${items.length} item${items.length>1?'s':''}${t.due_date?' · by '+nice(t.due_date):''}`:(t.due_date?'by '+nice(t.due_date):'Add items'),cls:st==='open'?'cur':'done'},
+    {k:'ord',n:2,label:cancelled?'Cancelled':'Ordered',
+      sub:cancelled?(o.date?nice(o.date):'Tap to re-order'):st==='open'?'Tap when ordered':[o.date||t.ordered_on?nice(o.date||t.ordered_on):'',t.delivery_date?`🚚 ${late?'late ':''}${nice(t.delivery_date)}`:''].filter(Boolean).join(' · ')||'Placed',
+      cls:cancelled?'bad':st==='doing'?(late?'late':'cur'):st==='done'?'done':''},
+    {k:'rec',n:3,label:'Received',sub:st==='done'?[nice(r.date||t.received_on||''),r.by].filter(Boolean).join(' · '):'Tap when received',cls:st==='done'?'fin':''},
+  ];
+  return `<div class="track">${steps.map(x=>`<button class="st ${x.cls}" ${interactive?`data-a="purStep" data-v="${x.k}"`:`data-pjump="${x.k}"`} aria-label="${x.label}"><span class="dot">${x.cls==='done'||x.cls==='fin'?'✓':x.cls==='bad'?'✕':x.n}</span><span class="lb">${x.label}</span><span class="sb">${esc(x.sub)}</span></button>`).join('')}</div>`;
+}
 const catIcon=n=>{const c=FIXED.find(f=>normName(f.name)===normName(catName({list_name:n})));return c?c.icon:'🎉'};
 function catsAll(){ // General first, then dated events (soonest first), then undated A-Z
   const m=new Map();FIXED.forEach(f=>m.set(normName(f.name),{...f}));
@@ -376,7 +418,7 @@ async function saveTask(t){
   if(row.status!=='done')row.done_at=null;
   let {error}=await supa.from('tasks').upsert(row);
   if(error&&/subtasks/i.test(error.message||'')&&!row.subtasks.length){delete row.subtasks;({error}=await supa.from('tasks').upsert(row))} // DB not updated yet
-  if(error&&/ordered_on|delivery_date|received_on/.test(error.message||'')){const pur=row.ordered_on||row.delivery_date||row.received_on;['ordered_on','delivery_date','received_on'].forEach(k=>delete row[k]);({error}=await supa.from('tasks').upsert(row));if(!error&&pur&&!S.purWarned){S.purWarned=true;toast('Saved – to keep order/delivery dates, run the Purchases SQL in Supabase once.',7000)}}
+  if(error&&/ordered_on|delivery_date|received_on|purchase/.test(error.message||'')){const pur=row.ordered_on||row.delivery_date||row.received_on||row.purchase;['ordered_on','delivery_date','received_on','purchase'].forEach(k=>delete row[k]);({error}=await supa.from('tasks').upsert(row));if(!error&&pur&&!S.purWarned){S.purWarned=true;toast('Saved – to keep order/delivery dates, run the Purchases SQL in Supabase once.',7000)}}
   if(error)throw error;
   const i=S.tasks.findIndex(x=>x.id===row.id);if(i>=0)S.tasks[i]=row;else S.tasks.push(row);
   refreshLists();
@@ -472,19 +514,11 @@ function taskRow(t){
   if(S.group!=='owner')meta.push(t.owner?`<span class="pill own">👤 ${esc(t.owner)}</span>`:`<span class="pill noown">No owner</span>`);
   if(t.owner&&t.status!=='done')meta.push(`<button class="bell" data-a="remind" title="Send a WhatsApp reminder to ${esc(t.owner)}">🔔 Remind</button>`);
   if(t.due_date)meta.push(`<span class="pill ${dc}">${dc==='over'?'Overdue · ':''}${esc(nice(t.due_date))}</span>`);
-  if(isPurTask(t)){
-    if(t.status==='open')meta.push(`<button class="pstage order" data-a="purOrder" title="Mark as ordered">📦 Mark ordered</button>`);
-    else if(t.status==='doing'){
-      meta.push(`<span class="pill ordered">📦 Ordered${t.ordered_on?' '+esc(nice(t.ordered_on)):''}</span>`);
-      meta.push(`<button class="pill deliv ${t.delivery_date&&t.delivery_date<today()?'late':''}" data-a="purDelivery" style="border:0" title="Expected delivery">🚚 ${t.delivery_date?(t.delivery_date<today()?'Late · ':'')+esc(nice(t.delivery_date)):'Add delivery date'}</button>`);
-      meta.push(`<button class="pstage" data-a="purRecv">✅ Received</button>`);
-    }
-    else meta.push(`<span class="pill recv">✅ Received${t.received_on?' '+esc(nice(t.received_on)):''}</span>`);
-  }
   else if(t.status==='doing')meta.push(`<span class="pill doing">In progress</span>`);
   if(S.group!=='list'&&S.list==='all')meta.push(`<span class="evtag" style="--dc:${catColor(catName(t))[0]}">● ${esc(catName(t))}</span>`);
   if(t.section&&S.group==='list')meta.push(`<span class="muted">${esc(t.section)}</span>`);
-  const [d,n]=subCount(t);const exp=S.exp.has(t.id);
+  const pur=isPurTask(t);
+  const [d,n]=pur?[0,0]:subCount(t);const exp=!pur&&S.exp.has(t.id);
   const left=S.selMode?`<button class="tick" aria-label="Select">${S.sel.has(t.id)?'✓':''}</button>`:n?`<button class="ring" data-a="expand" style="--p:${d/n}" aria-label="Show sub-tasks">${t.status==='done'?'<span>✓</span>':`<span>${d}/${n}</span>`}</button>`
              :`<button class="tick" data-a="tick" aria-label="Mark done">${t.status==='done'?'✓':''}</button>`;
   let subs='';
@@ -494,12 +528,14 @@ function taskRow(t){
   }
   return `<div class="task ${t.status} ${exp&&!S.selMode?'exp':''} ${S.selMode?'selmode':''} ${S.sel.has(t.id)?'picked':''}" data-id="${t.id}">
     ${left}
-    <div class="side"><button class="mv" data-a="moveTask" title="Move to another event">⇄ Move</button>${n?'':`<button class="mv" data-a="expand" title="Split into sub-tasks">＋ Sub-task</button>`}</div>
+    <div class="side"><button class="mv" data-a="moveTask" title="Move to another event">⇄ Move</button>${n||pur?'':`<button class="mv" data-a="expand" title="Split into sub-tasks">＋ Sub-task</button>`}</div>
     <div class="tt" data-a="edit">${esc(t.title)}</div>
     <div class="meta" data-a="edit">${meta.join('')}${n?`<button class="subtog" data-a="expand" aria-expanded="${exp}"><span class="chev">▶</span> ${d} of ${n} sub-tasks</button>`:''}</div>
     ${n?`<div class="sbar" data-a="expand"><i style="width:${Math.round(d/n*100)}%"></i></div>`:''}
+    ${pur&&purItems(t).length?`<div class="pitems" data-a="purStep" data-v="buy">🧾 ${purItems(t).map(x=>esc(x.title)+(x.qty?` ×${esc(x.qty)}`:'')).join(' · ')}</div>`:''}
     ${t.details?`<div class="det" data-a="edit">${esc(t.details)}</div>`:''}
     ${subs}
+    ${pur&&!S.selMode?purTrack(t):''}
   </div>`;
 }
 
@@ -510,7 +546,7 @@ function openSheet(title,body,foot){
   sh.innerHTML=`<div class="shead"><div class="bar"><button class="hbtn" data-a="closeSheet">← Back</button><h2>${title}</h2></div></div><div class="sbody" id="sbody">${body}</div>${foot?`<div class="sfoot"><div class="bar" id="sfoot">${foot}</div></div>`:''}`;
   sh.classList.add('open');document.body.style.overflow='hidden';sh.scrollTop=0;
 }
-function closeSheet(){$('#sheet').classList.remove('open');$('#sheet').innerHTML='';document.body.style.overflow='';IMP=null;render()}
+function closeSheet(){PE=null;$('#sheet').classList.remove('open');$('#sheet').innerHTML='';document.body.style.overflow='';IMP=null;render()}
 
 /* ---------- team ---------- */
 async function loadTeam(){
@@ -647,6 +683,70 @@ async function subEdit(el){
   if(!v)return;
   const subs=v.del||!v.title.trim()?subsOf(t).filter(z=>z.id!==sid):subsOf(t).map(z=>z.id===sid?{...z,title:v.title.trim()}:z);
   await updateSubs(t,subs);
+}
+
+/* ---------- purchase details: To buy / Ordered / Received ---------- */
+let PE=null;
+function openPurchase(t,focus){
+  const p=purOf(t),o=p.order||{},r=p.receipt||{};
+  PE={t,items:purItems(t).map(x=>({id:x.id||uid('pi'),title:x.title,qty:x.qty||''})),need:t.due_date||'',
+    order:{status:t.status==='open'?(o.status==='cancelled'?'cancelled':'none'):'placed',date:o.date||t.ordered_on||'',supplier:o.supplier||'',ref:o.ref||'',delivery:t.delivery_date||''},
+    rec:{on:t.status==='done',date:r.date||t.received_on||'',by:r.by||'',notes:r.notes||''},focus};
+  // tapping a stage that isn't reached yet = "I want to record this now"
+  if(focus==='ord'&&PE.order.status!=='placed'){PE.order.status='placed';PE.order.date=PE.order.date||today()}
+  if(focus==='rec'&&!PE.rec.on){PE.rec.on=true;PE.rec.date=today();PE.rec.by=PE.rec.by||myName()}
+  drawPurchase();
+  setTimeout(()=>{const el=document.getElementById('ps-'+focus);if(el)el.scrollIntoView({block:'start'})},30);
+}
+function purPreview(){
+  const st=PE.rec.on?'done':PE.order.status==='placed'?'doing':'open';
+  return {...PE.t,status:st,due_date:PE.need,delivery_date:PE.order.delivery,ordered_on:PE.order.date,received_on:PE.rec.date,
+    purchase:{items:PE.items,order:{status:PE.order.status,date:PE.order.date,supplier:PE.order.supplier,ref:PE.order.ref},receipt:PE.rec.on?{date:PE.rec.date,by:PE.rec.by,notes:PE.rec.notes}:null}};
+}
+function drawPurchase(){
+  const seg=(k,v,opts)=>`<div class="seg">${opts.map(([val,l])=>`<button class="${v===val?'on':''}" data-a="pseg" data-k="${k}" data-v="${val}">${l}</button>`).join('')}</div>`;
+  const o=PE.order,r=PE.rec;
+  const body=`${purTrack(purPreview(),false)}
+    <div class="psec ${PE.focus==='buy'?'focus':''}" id="ps-buy"><h3>🛒 To buy</h3>
+      <div id="pitems">${PE.items.map((x,i)=>`<div class="pitem" data-pi="${i}"><input type="text" data-pf="title" value="${esc(x.title)}" placeholder="Item"><input type="text" class="q" data-pf="qty" value="${esc(x.qty)}" placeholder="Qty"><button class="btn sm" data-a="piDel" aria-label="Remove">✕</button></div>`).join('')}</div>
+      <div class="pitem"><input type="text" data-piadd placeholder="Add an item (e.g. curtain rail)…" enterkeyhint="done"><input type="text" class="q" data-piaddq placeholder="Qty"><button class="btn sm" data-a="piAdd">Add</button></div>
+      <label class="fl" style="margin-top:8px;max-width:220px">Needed by (optional)<input type="date" data-pv="need" value="${esc(PE.need)}"></label>
+    </div>
+    <div class="psec ${PE.focus==='ord'?'focus':''}" id="ps-ord"><h3>📦 Order</h3>
+      ${seg('order',o.status,[['none','Not ordered'],['placed','Placed'],['cancelled','Cancelled']])}
+      ${o.status!=='none'?`<div class="fields" style="margin-top:10px">
+        <label class="fl">${o.status==='cancelled'?'Cancelled on':'Ordered on'}<input type="date" data-po="date" value="${esc(o.date)}"></label>
+        ${o.status==='placed'?`<label class="fl">Expected delivery (optional)<input type="date" data-po="delivery" value="${esc(o.delivery)}"></label>`:''}
+        <label class="fl">Supplier / shop (optional)<input type="text" data-po="supplier" value="${esc(o.supplier)}" placeholder="e.g. Amazon, Booker"></label>
+        <label class="fl">Order ref / notes (optional)<input type="text" data-po="ref" value="${esc(o.ref)}"></label></div>`:''}
+    </div>
+    <div class="psec ${PE.focus==='rec'?'focus':''}" id="ps-rec"><h3>✅ Received</h3>
+      ${seg('rec',r.on?'yes':'no',[['no','Not yet'],['yes','Received']])}
+      ${r.on?`<div class="fields" style="margin-top:10px">
+        <label class="fl">Received on<input type="date" data-pr="date" value="${esc(r.date)}"></label>
+        <label class="fl">Received by (optional)<input type="text" data-pr="by" list="dl-owners" value="${esc(r.by)}"></label></div>
+        <label class="fl">Notes (optional)<input type="text" data-pr="notes" value="${esc(r.notes)}" placeholder="e.g. 1 box damaged, rest OK"></label>`:''}
+    </div>`;
+  const keep=$('#sheet').classList.contains('open')?$('#sheet').scrollTop:null;
+  openSheet('🛒 '+esc(PE.t.title),body,`<span class="grow"></span><button class="btn" data-a="closeSheet">Cancel</button><button class="btn primary" data-a="purSave">Save</button>`);
+  if(keep!=null)$('#sheet').scrollTop=keep;
+}
+function piAddFromInput(){
+  const i=document.querySelector('[data-piadd]'),q=document.querySelector('[data-piaddq]');const v=(i&&i.value||'').trim();if(!v){i&&i.focus();return}
+  v.split(/;|\n/).map(x=>x.trim()).filter(Boolean).forEach((title,n,arr)=>PE.items.push({id:uid('pi'),title,qty:arr.length===1?(q.value||'').trim():''}));
+  drawPurchase();const n=document.querySelector('[data-piadd]');n&&n.focus();
+}
+async function purSave(){
+  const pend=document.querySelector('[data-piadd]');if(pend&&pend.value.trim())piAddFromInput();
+  PE.items=PE.items.filter(x=>String(x.title||'').trim());
+  const next=purPreview();
+  if(PE.order.status!=='placed'){next.delivery_date=null;if(!PE.rec.on)next.ordered_on=null}
+  if(!PE.rec.on)next.received_on=null;
+  const prev={...PE.t};
+  const msg=next.status==='done'?'Received ✓':next.status==='doing'?'Ordered 📦':PE.order.status==='cancelled'?'Order cancelled':'Saved';
+  try{await saveTask(next);closeSheet();
+    toast(msg,3500,{label:'Undo',run:async()=>{try{await saveTask(prev);render()}catch(e){writeErr(e)}}})}
+  catch(e){writeErr(e)}
 }
 
 /* ---------- move a task to another event ---------- */
@@ -1095,9 +1195,10 @@ function shareText(tasks,{by='list',subs=true,heading=''}={}){
       if(by!=='due'&&t.due_date&&t.status!=='done')bits.push(`📅 ${nice(t.due_date)}`);
       if(by!=='list'&&catName(t)!==GEN)bits.push(`🎉 ${catName(t)}`);
       const [d,n]=subCount(t);if(n)bits.push(`${d}/${n} done`);
-      if(isPurTask(t))bits.unshift(t.status==='open'?'🛒 to buy':t.status==='doing'?`📦 ordered${t.delivery_date?`, delivery ${nice(t.delivery_date)}`:''}`:'✅ received');
+      if(isPurTask(t)){const o=purOf(t).order||{},r=purOf(t).receipt||{};bits.unshift(t.status==='open'?(o.status==='cancelled'?'❌ order cancelled':'🛒 to buy'):t.status==='doing'?`📦 ordered${o.supplier?' from '+o.supplier:''}${t.delivery_date?`, delivery ${nice(t.delivery_date)}`:''}`:`✅ received${r.by?' by '+r.by:''}`)}
       s+=`${t.status==='done'?'✅':'▫️'} ${t.title}${priN(t)===3?' ⭐⭐⭐':''}${bits.length?` – ${bits.join(' · ')}`:''}\n`;
-      if(subs)subsOf(t).forEach(x=>s+=`      ${x.done?'☑️':'◽'} ${x.title}\n`);
+      if(isPurTask(t))purItems(t).forEach(x=>s+=`      • ${x.title}${x.qty?' ×'+x.qty:''}\n`);
+      else if(subs)subsOf(t).forEach(x=>s+=`      ${x.done?'☑️':'◽'} ${x.title}\n`);
     }
   }
   return s.trim();
@@ -1177,6 +1278,7 @@ const A={
   status:el=>{S.status=el.dataset.v;render()},
   quick:el=>{S.quick=S.quick===el.dataset.v?'':el.dataset.v;if(S.quick)S.status='open';render()},
   tick:async el=>{const t=S.tasks.find(x=>x.id===el.closest('.task').dataset.id);if(!t)return;const prev=t.status;
+    if(isPurTask(t)&&t.status!=='done'){openPurchase(t,'rec');return}
     const n={...t,status:t.status==='done'?(isPurTask(t)&&t.ordered_on?'doing':'open'):'done'};
     try{await saveTask(n);render();if(n.status==='done')toast(isPurTask(t)?'Received ✓':'Done ✓',3500,{label:'Undo',run:async()=>{try{await saveTask({...n,status:prev});render()}catch(e){writeErr(e)}}})}catch(e){writeErr(e)}},
   expand:el=>{const id=el.closest('.task').dataset.id;if(S.exp.has(id))S.exp.delete(id);else S.exp.add(id);render();
@@ -1201,6 +1303,13 @@ const A={
   prio:async el=>{const t=taskOfEl(el);const n=priN(t)%3+1;const prev=t.priority;
     try{await saveTask({...t,priority:PRIK[n]});render();toast(`Priority: ${PRIL[PRIK[n]]} ${'★'.repeat(n)}`,2500,{label:'Undo',run:async()=>{try{await saveTask({...S.tasks.find(x=>x.id===t.id),priority:prev});render()}catch(e){writeErr(e)}}})}catch(e){writeErr(e)}},
   epri:el=>{const n=+el.dataset.v;E.priority=PRIK[n];document.querySelectorAll('#epri button').forEach(b=>b.classList.toggle('on',+b.dataset.v<=n));document.querySelector('#epri span').textContent=PRIL[E.priority]},
+  purStep:el=>{const t=taskOfEl(el);if(t)openPurchase(t,el.dataset.v)},
+  pseg:el=>{if(el.dataset.k==='order'){PE.order.status=el.dataset.v;if(el.dataset.v!=='none'&&!PE.order.date)PE.order.date=today();if(el.dataset.v!=='placed')PE.rec.on=PE.rec.on&&el.dataset.v!=='cancelled'?PE.rec.on:false}
+    else{PE.rec.on=el.dataset.v==='yes';if(PE.rec.on){PE.rec.date=PE.rec.date||today();PE.rec.by=PE.rec.by||myName()}}
+    PE.focus=el.dataset.k==='order'?'ord':'rec';drawPurchase()},
+  piAdd:()=>piAddFromInput(),
+  piDel:el=>{PE.items.splice(+el.closest('[data-pi]').dataset.pi,1);drawPurchase()},
+  purSave:()=>purSave(),
   purOrder:async el=>{const t=taskOfEl(el);
     const v=await modal(`<h3>📦 Order placed</h3><p class="ink2 small" style="margin:0 0 8px">${esc(t.title)}</p><label class="fl">Expected delivery date (optional)<input type="date" name="d" value="${esc(t.delivery_date||'')}"></label>`,{ok:'Mark ordered'});
     if(!v)return;const prev={status:t.status,ordered_on:t.ordered_on||null,delivery_date:t.delivery_date||null};
@@ -1251,6 +1360,7 @@ const A={
   account:async()=>{if(await modal(`<h3>Signed in</h3><p class="ink2">You are signed in as<br><b>${esc(S.userEmail||'')}</b></p><p class="small muted">Sign out to let someone else sign in on this device. This signs you out of Stock too.</p>`,{ok:'Sign out',cancel:'Close',danger:true})){await supa.auth.signOut();location.reload()}},
 };
 document.addEventListener('click',e=>{
+  const pj=e.target.closest('[data-pjump]');if(pj&&PE){PE.focus=pj.dataset.pjump;drawPurchase();const el=document.getElementById('ps-'+PE.focus);if(el)el.scrollIntoView({block:'start'});return}
   if(S.selMode&&!$('#sheet').classList.contains('open')&&!e.target.closest('.modalbg')){const tk=e.target.closest('#view .task');if(tk){e.preventDefault();const id=tk.dataset.id;if(S.sel.has(id))S.sel.delete(id);else S.sel.add(id);render();return}}
   const el=e.target.closest('[data-a]');if(!el)return;const f=A[el.dataset.a];if(f){e.preventDefault();f(el,e)}});
 ['fCamera','fGallery','fFiles'].forEach(id=>$('#'+id).addEventListener('change',e=>{if(IMP&&e.target.files.length)addFiles(e.target.files);e.target.value=''}));
@@ -1258,6 +1368,12 @@ let qT=null;
 document.addEventListener('input',e=>{
   const el=e.target;
   if(el.value==='__new')return;
+  if(PE&&el.closest('#sheet')){
+    if(el.dataset.pf){PE.items[+el.closest('[data-pi]').dataset.pi][el.dataset.pf]=el.value;return}
+    if(el.dataset.pv){PE.need=el.value;return}
+    if(el.dataset.po){PE.order[el.dataset.po]=el.value;return}
+    if(el.dataset.pr){PE.rec[el.dataset.pr]=el.value;return}
+  }
   if(el.matches('[data-est]')&&E){E.subtasks[+el.closest('[data-es]').dataset.es].title=el.value;return}
   if(el.dataset.e&&E){E[el.dataset.e]=el.value;if(el.dataset.e==='list_name'){const keep=$('#sheet').scrollTop;editTask({...E});$('#sheet').scrollTop=keep}return}
   if(el.dataset.i&&IMP){IMP[el.dataset.i]=el.value;if(el.dataset.i==='text'){const b=document.querySelector('[data-a=runImport]');if(b)b.disabled=!(IMP.files.some(f=>f.kind!=='other')||IMP.text.trim())}return}
@@ -1269,6 +1385,7 @@ document.addEventListener('keydown',e=>{
   if(e.key!=='Enter')return;const el=e.target;
   if(el.matches('[data-subadd]')){e.preventDefault();subAddFrom(el)}
   else if(el.matches('[data-esadd]')){e.preventDefault();esAdd()}
+  else if(el.matches('[data-piadd],[data-piaddq]')){e.preventDefault();piAddFromInput()}
 });
 document.addEventListener('change',e=>{
   const el=e.target;
