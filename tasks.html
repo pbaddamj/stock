@@ -609,14 +609,20 @@ async function pushState(){
 async function openNotifSettings(){
   if(!S.prefs)await loadPrefs();
   const ps=await pushState();
+  const {data:devs}=await supa.from('push_subs').select('endpoint,device,created_at').order('created_at');
+  let curEp='';try{const reg=await swReady(1500);const sub=reg&&await reg.pushManager.getSubscription();curEp=sub?sub.endpoint:''}catch(_){}
+  const devName=d=>{const u=d||'';return /Android/i.test(u)?(/SM-|Samsung/i.test(u)?'Samsung phone':'Android phone'):/iPhone/i.test(u)?'iPhone':/iPad/i.test(u)?'iPad':/Windows/i.test(u)?'Windows computer':/Mac/i.test(u)?'Mac':/Linux/i.test(u)?'Linux computer':'Device'};
+  const myDevs=(devs||[]).map(d=>`<div class="prefrow" style="cursor:default"><div class="grow"><b>${/Android|iPhone|iPad/i.test(d.device)?'📱':'💻'} ${esc(devName(d.device))}${d.endpoint===curEp?' <span class="pill own" style="margin-left:4px">this device</span>':''}</b><span>Added ${esc(agoTxt(d.created_at))}</span></div><button class="btn sm danger" data-a="devDel" data-v="${esc(d.endpoint)}">Remove</button></div>`).join('');
   let dev;
   if(!ps.ok)dev=ps.why==='ios'?`<p class="small ink2" style="margin:0">On iPhone/iPad, first add the app to your Home Screen (Safari → Share → Add to Home Screen), open it from there, then turn notifications on here.</p>`
     :ps.why==='denied'?`<p class="small ink2" style="margin:0">Notifications are blocked for this app. Allow them in your phone's settings (Settings → Apps → S&amp;D/Chrome → Notifications), then come back here.</p>`
     :ps.why==='notready'?`<p class="small ink2" style="margin:0">The app is still getting ready on this device – close this screen and open it again in a moment.</p>`:`<p class="small ink2" style="margin:0">This browser can't show notifications. Use Chrome on Android/Windows, or the installed app.</p>`;
-  else dev=ps.on?`<p class="small" style="margin:0 0 8px"><b style="color:var(--green2)">✓ On for this device</b></p><div class="toolbar" style="margin:0"><button class="btn" data-a="pushTest">Send a test</button><button class="btn danger" data-a="pushOff">Turn off on this device</button></div>`
+  else dev=ps.on?`<p class="small" style="margin:0 0 8px"><b style="color:var(--green2)">✓ On for this device</b></p><button class="btn danger" data-a="pushOff">Turn off on this device</button>`
     :`<p class="small ink2" style="margin:0 0 8px">Get a pop-up on this phone or computer even when the app is closed.</p><button class="btn primary" data-a="pushOn">🔔 Turn on notifications on this device</button>`;
   const P=S.prefs;
   const h=`<div class="psec"><h3>📱 This device</h3>${dev}</div>
+    <div class="psec"><h3>🔔 My devices with notifications</h3>${myDevs||'<p class="small ink2" style="margin:0">None yet – turn notifications on from the phone (or computer) where you want them.</p>'}
+      ${myDevs?'<button class="btn primary" data-a="pushTest" style="margin-top:6px">Send a test to my devices</button><p class="small muted" style="margin:6px 0 0">You can send the test from any device – it arrives on all the devices listed above.</p>':''}</div>
     <div class="grp" style="--gc:var(--green);--gbg:var(--greenSoft)"><h3>Notify me about</h3></div>
     ${PREFS.map(([k,t,d])=>`<div class="prefrow" data-a="prefTg" data-v="${k}"><div class="grow"><b>${t}</b><span>${d}</span></div><span class="tg ${P[k]?'on':''}"></span></div>`).join('')}
     <p class="small muted">You're never notified about your own changes. These settings follow you to every device you sign in on.</p>`;
@@ -1437,9 +1443,10 @@ const A={
   prefTg:async el=>{const k=el.dataset.v;S.prefs[k]=!S.prefs[k];el.querySelector('.tg').classList.toggle('on',S.prefs[k]);if(!(await savePrefs())){S.prefs[k]=!S.prefs[k];el.querySelector('.tg').classList.toggle('on',S.prefs[k])}},
   pushOn:()=>pushOn(),
   pushOff:async()=>{try{const reg=await swReady();const sub=reg&&await reg.pushManager.getSubscription();if(sub){await supa.from('push_subs').delete().eq('endpoint',sub.endpoint);await sub.unsubscribe()}toast('Turned off on this device')}catch(e){toast('Could not turn off: '+(e.message||e))}openNotifSettings()},
+  devDel:async el=>{if(!await modal('<h3>Remove this device?</h3><p class="ink2">It will stop getting S&amp;D notifications.</p>',{ok:'Remove',danger:true}))return;await supa.from('push_subs').delete().eq('endpoint',el.dataset.v);toast('Device removed');openNotifSettings()},
   pushTest:async()=>{toast('Sending…');const {data,error}=await supa.functions.invoke('notify',{body:{mode:'test'}});
     if(error){toast('Test failed – is the notify function deployed in Supabase?',6000);return}
-    toast(data&&data.sent?'Test sent – check your notifications ✓':'No devices found – turn notifications on first',5000)},
+    toast(data&&data.sent?`Test sent to ${data.sent} device${data.sent>1?'s':''} ✓`:data&&data.devices?'Your devices didn\'t accept the test – open the app on them and turn notifications on again':'No devices found – turn notifications on from your phone first',6000)},
   shareView:()=>openShare(filtered(),viewHeading()),
   selMode:()=>{S.selMode=true;S.sel.clear();render();toast('Tap tasks to select them')},
   selOff:()=>{S.selMode=false;S.sel.clear();render()},
