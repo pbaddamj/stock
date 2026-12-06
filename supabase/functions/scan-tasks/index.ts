@@ -32,6 +32,7 @@ Rules:
   * A line like "Drop a mail to Marquee before 1st" followed by a list of items means those items are sub-tasks of that line.
 - A note that qualifies the lines above it (e.g. "For All Festive orders") goes into the details of the tasks it refers to, not a task itself.
 - Headings such as "25th December", "For 25th", "General", "Bar" are list or section names, not tasks. Put the event/page heading in "list" and a sub-heading in "section".
+- Tasks that are about buying or ordering things the pub needs (supplies, equipment, decorations, glasses, crackers, "order …", "buy …", "get …") go in list "Purchases" unless the page clearly belongs to an event.
 - A completely crossed-out line: include it with "done": true. Crossed-out single words inside a line: ignore those words.
 - If a word is unclear, give your best reading and set "confidence": "low". Never invent owners or dates that are not on the page.
 - Match owner and list spellings to these existing ones where they clearly mean the same person/list.

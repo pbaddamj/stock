@@ -273,10 +273,15 @@ const S={tasks:[],loaded:false,userEmail:'',
 let banner='';
 const GEN='General';
 const isGen=n=>{const k=normName(n);return !k||k==='general'||k==='regular'}; // treat a briefly-used 'Regular' as General too
-const catName=t=>{const n=(t&&t.list_name)||'';return isGen(n)?GEN:n};
+const catName=t=>{const n=(t&&t.list_name)||'';return isGen(n)?GEN:isPur(n)?PUR:n};
+// Built-in categories that are always there and can't be renamed or deleted
+const PUR='Purchases';
+const isPur=n=>{const k=normName(n);return k==='purchases'||k==='purchase'};
+const FIXED=[{id:'general',name:'General',icon:'📌',fixed:true,general:true},{id:'purchases',name:'Purchases',icon:'🛒',fixed:true}];
+const catIcon=n=>{const c=FIXED.find(f=>normName(f.name)===normName(catName({list_name:n})));return c?c.icon:'🎉'};
 function catsAll(){ // General first, then dated events (soonest first), then undated A-Z
-  const m=new Map();m.set(normName(GEN),{id:'general',name:GEN,general:true});
-  const live=S.cats.filter(c=>!c.archived&&!isGen(c.name))
+  const m=new Map();FIXED.forEach(f=>m.set(normName(f.name),{...f}));
+  const live=S.cats.filter(c=>!c.archived&&!isGen(c.name)&&!isPur(c.name))
     .sort((a,b)=>(a.event_date||'9999').localeCompare(b.event_date||'9999')||a.name.localeCompare(b.name));
   live.forEach(c=>m.set(normName(c.name),c));
   S.tasks.forEach(t=>{const n=catName(t);if(!m.has(normName(n)))m.set(normName(n),{name:n,orphan:true})});
@@ -301,7 +306,7 @@ const starsHtml=n=>`${'<span class="on">★</span>'.repeat(n)}${'<span class="of
 function normPhone(v){let p=String(v||'').replace(/[^\d+]/g,'');if(!p)return '';if(p.startsWith('00'))p='+'+p.slice(2);else if(p.startsWith('07'))p='+44'+p.slice(1);else if(p.startsWith('44'))p='+'+p;else if(!p.startsWith('+')&&p.length>=10)p='+'+p;return p}
 const waDigits=p=>String(p||'').replace(/\D/g,'');
 function canonOwner(o){o=String(o||'').trim().replace(/[.,;:]+$/,'');if(!o)return '';const k=normName(o);const hit=owners().find(x=>normName(x)===k);return hit||o}
-function canonList(l){l=String(l||'').trim();if(isGen(l))return GEN;const k=normName(l);const hit=lists().find(x=>normName(x)===k);return hit||l}
+function canonList(l){l=String(l||'').trim();if(isGen(l))return GEN;if(isPur(l))return PUR;const k=normName(l);const hit=lists().find(x=>normName(x)===k);return hit||l}
 const knownList=l=>{const k=normName(l);return !!k&&lists().some(x=>normName(x)===k)};
 const subsOf=t=>Array.isArray(t&&t.subtasks)?t.subtasks:[];
 const subCount=t=>{const a=subsOf(t);return [a.filter(x=>x.done).length,a.length]};
@@ -334,7 +339,7 @@ async function loadCats(){
 }
 async function saveCat(c){
   if(S.catsMissing){toast('Events table not set up yet – run setup-events.sql in Supabase.',6000);throw {message:'no table',silent:true}}
-  const row={...c,updated_at:new Date().toISOString()};row.event_date=isoDate(row.event_date)||null;delete row.orphan;delete row.general;
+  const row={...c,updated_at:new Date().toISOString()};row.event_date=isoDate(row.event_date)||null;delete row.orphan;delete row.general;delete row.fixed;delete row.icon;
   const {error}=await supa.from('task_categories').upsert(row);if(error)throw error;
   const i=S.cats.findIndex(x=>x.id===row.id);if(i>=0)S.cats[i]=row;else S.cats.push(row);refreshLists();return row;
 }
@@ -428,7 +433,7 @@ function render(){
       const g=groups.get(k);const cg=S.group==='list'?catOf(k):null;const label=S.group==='due'?k.split('|')[1]:(cg&&cg.event_date?`${k} · ${nice(cg.event_date)}`:k);
       const openN=g.filter(t=>t.status!=='done').length;
       const [gc,gbg]=S.group==='due'?(DUEPAL[label]||PAL[9]):S.group==='owner'?ownerColor(k):catColor(k);
-      const icon=S.group==='owner'?(k==='Unassigned'?'❔ ':'👤 '):S.group==='due'?'':(catName({list_name:k})===GEN?'📌 ':'🎉 ');
+      const icon=S.group==='owner'?(k==='Unassigned'?'❔ ':'👤 '):S.group==='due'?'':(catIcon(k)+' ');
       h+=`<div class="gwrap" style="--gc:${gc};--gbg:${gbg}"><div class="grp"><h3>${icon}${esc(label)}<span class="cnt">· ${openN} to do${g.length>openN?`, ${g.length-openN} done`:''}</span></h3>${S.group==='owner'&&k!=='Unassigned'?`<button class="btn sm" data-a="shareOwner" data-v="${esc(k)}">📤 Send list</button>`:''}</div>`;
       g.forEach(t=>h+=taskRow(t));
       h+=`</div>`;
@@ -623,7 +628,7 @@ async function subEdit(el){
 function pickEvent(current,title){
   return new Promise(res=>{
     const bg=document.createElement('div');bg.className='modalbg';
-    const opts=catsAll().map(c=>`<button class="${normName(c.name)===normName(current)?'cur':''}" data-pick="${esc(c.name)}"><span>${c.general?'📌':'🎉'} ${esc(c.name)}</span><small>${normName(c.name)===normName(current)?'current':(c.event_date?esc(nice(c.event_date)):'')}</small></button>`).join('');
+    const opts=catsAll().map(c=>`<button class="${normName(c.name)===normName(current)?'cur':''}" data-pick="${esc(c.name)}"><span>${catIcon(c.name)} ${esc(c.name)}</span><small>${normName(c.name)===normName(current)?'current':(c.event_date?esc(nice(c.event_date)):'')}</small></button>`).join('');
     bg.innerHTML=`<div class="modal"><h3>Move to event</h3><p class="ink2 small" style="margin:0">${esc(title)}</p><div class="evpick">${opts}<button class="new" data-pick="__new">+ New event…</button></div><div class="acts"><button class="btn" data-pick="">Cancel</button></div></div>`;
     document.body.appendChild(bg);
     bg.addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(!b&&e.target!==bg)return;bg.remove();res(b?b.dataset.pick:'')});
@@ -643,10 +648,10 @@ async function moveTask(t){
 function openEvents(){
   const cnt=n=>{const a=S.tasks.filter(t=>normName(catName(t))===normName(n));return [a.filter(t=>t.status!=='done').length,a.length]};
   let h=S.catsMissing?`<div class="banner">The events table is not set up yet. In Supabase run <b>setup-events.sql</b> once – until then events only exist while they have tasks.</div>`:'';
-  h+=`<p class="ink2 small" style="margin:4px 2px 12px">Every task belongs to one event. New tasks go into <b>${GEN}</b> unless you pick an event.</p>`;
+  h+=`<p class="ink2 small" style="margin:4px 2px 12px">Every task belongs to one event. New tasks go into <b>${GEN}</b> unless you pick an event. <b>🛒 ${PUR}</b> is for buying anything the pub needs.</p>`;
   catsAll().forEach(c=>{const [o,a]=cnt(c.name);
-    h+=`<div class="ev"><div class="grow" data-a="evOpen" data-v="${esc(c.name)}" style="cursor:pointer"><div class="nm">${c.general?'📌':'🎉'} ${esc(c.name)}</div><div class="small ink2">${o} to do · ${a} total${c.event_date?' · '+esc(niceLong(c.event_date)):''}${c.general?' · default':''}</div></div>
-      ${c.general?'':`<button class="btn sm" data-a="evDate" data-v="${esc(c.name)}" title="Set date">📅</button><button class="btn sm" data-a="evRename" data-v="${esc(c.name)}">Rename</button><button class="btn sm danger" data-a="evDelete" data-v="${esc(c.name)}">Delete</button>`}</div>`});
+    h+=`<div class="ev"><div class="grow" data-a="evOpen" data-v="${esc(c.name)}" style="cursor:pointer"><div class="nm">${catIcon(c.name)} ${esc(c.name)}</div><div class="small ink2">${o} to do · ${a} total${c.event_date?' · '+esc(niceLong(c.event_date)):''}${c.general?' · default':c.fixed?' · always available':''}</div></div>
+      ${c.fixed?'':`<button class="btn sm" data-a="evDate" data-v="${esc(c.name)}" title="Set date">📅</button><button class="btn sm" data-a="evRename" data-v="${esc(c.name)}">Rename</button><button class="btn sm danger" data-a="evDelete" data-v="${esc(c.name)}">Delete</button>`}</div>`});
   openSheet('Events',h,`<span class="grow"></span><button class="btn primary" data-a="evNew">+ New event</button>`);
 }
 const catRow=name=>{const c=catOf(name);return c&&!c.orphan?{...c}:{id:uid('c'),name,event_date:null,archived:false}};
@@ -658,7 +663,7 @@ async function moveTasks(from,to){
 async function renameEvent(name){
   const v=await modal(`<h3>Rename event</h3><label class="fl">New name<input type="text" name="name" value="${esc(name)}"></label>`,{ok:'Rename'});
   if(!v)return;const nn=v.name.trim().replace(/\s+/g,' ');if(!nn||nn===name)return;
-  if(normName(nn)===normName(GEN)||(knownList(nn)&&normName(nn)!==normName(name))){toast('An event with that name already exists');return}
+  if(isGen(nn)||isPur(nn)||(knownList(nn)&&normName(nn)!==normName(name))){toast('An event with that name already exists');return}
   try{const c=catRow(name);await moveTasks(name,nn);await saveCat({...c,name:nn});if(normName(S.list)===normName(name))S.list=nn;toast('Renamed');openEvents()}catch(e){if(!e.silent)writeErr(e)}
 }
 async function dateEvent(name){
