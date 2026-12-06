@@ -21,6 +21,8 @@ One sign-in covers both. Long-press the S&D icon on Android to jump straight to 
 - `setup-costs.sql` – locks Stock cost prices to admins / people with "Cost prices" (run once, after setup-admin.sql; backs up first)
 - `setup-features.sql` – features belong to their app (Cost prices needs Stock) (run once, after setup-costs.sql)
 - `setup-purchases.sql` – AIs Purchases stages: ordered / delivery / received dates (run once)
+- `setup-notify.sql` – AIs 🔔 updates + phone push: notifications, settings, devices, task triggers (run once, after deploying `notify`)
+- `supabase/functions/notify/index.ts` – sends phone/browser push (no secrets needed; turn OFF "Verify JWT")
 - `setup-admin.sql` – admin mode: roles + per-app access enforced by database rules (run once, last)
 - `supabase/functions/admin-users/index.ts` – lets admins create/reset/remove logins (turn OFF "Verify JWT")
 - `setup-team.sql` – AIs team members + daily WhatsApp reminder schedule (run once, after deploying `reminders`)

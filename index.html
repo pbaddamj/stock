@@ -109,6 +109,8 @@ async function badges(){
   if(ACC.tasks)try{const {data,error}=await supa.from('tasks').select('due_date,status').neq('status','done');
     if(!error&&data){const td=today();const over=data.filter(t=>t.due_date&&t.due_date<td).length;const b=document.getElementById('bTasks');
       b.textContent=data.length?(over?`${over} overdue · ${data.length} to do`:`${data.length} to do`):'';b.classList.toggle('alert',over>0)}}catch(_){}
+  if(ACC.tasks)try{const {count,error}=await supa.from('notifications').select('id',{count:'exact',head:true}).is('read_at',null);
+    if(!error&&count){const b=document.getElementById('bTasks');b.textContent=(b.textContent?b.textContent+' · ':'')+`🔔 ${count} new`}}catch(_){}
 }
 async function boot(){
   if(!window.supabase){document.getElementById('login').style.display='flex';document.getElementById('lmsg').textContent='Could not load – check your internet connection and reload.';return}

@@ -101,6 +101,21 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 .pill.recv{background:var(--greenSoft);color:var(--green)}
 .pill.deliv{background:#ecebe6;color:#555;cursor:pointer}
 .pill.deliv.late{background:var(--redSoft);color:var(--red)}
+.nb{position:relative}
+.nbadge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;border-radius:9px;background:#e5484d;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px;box-shadow:0 0 0 2px var(--green)}
+.nbadge:empty{display:none}
+.nt{display:flex;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:6px;cursor:pointer}
+.nt.unread{border-color:#c9d6ea;background:#f4f8fd}
+.nt .ic{font-size:20px;line-height:1.2}
+.nt .tl{font-weight:700;font-size:14px}
+.nt .bd{font-size:13px;color:var(--ink2);margin-top:1px}
+.nt .tm2{font-size:11px;color:var(--muted);margin-top:3px}
+.nt .ud{width:9px;height:9px;border-radius:50%;background:var(--blue);margin-top:6px;flex:none}
+.prefrow{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:6px;cursor:pointer}
+.prefrow .grow b{display:block;font-size:14px}.prefrow .grow span{font-size:12px;color:var(--ink2)}
+.tg{width:42px;height:24px;border-radius:99px;background:#d8d2c4;position:relative;flex:none;transition:.15s}
+.tg::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:.15s}
+.tg.on{background:var(--green2)}.tg.on::after{left:21px}
 .chip .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dc);box-shadow:0 0 0 2px #fff}
 .evtag{color:var(--dc);font-weight:600}
 .task{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:6px;align-items:start}
@@ -231,6 +246,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
     <a class="hbtn" href="./" title="S&amp;D home" aria-label="S&amp;D home" style="font-size:16px;padding:6px 10px">⌂</a>
     <h1>The Shepherd and Dog<small>Action items</small></h1>
     <span class="sync" id="sync" title="Sync status"></span>
+    <button class="hbtn nb" data-a="notifs" title="Updates" aria-label="Updates">🔔<span class="nbadge" id="nbadge"></span></button>
     <button class="hbtn" data-a="team" title="Team members" aria-label="Team members">👥 Team</button>
     <button class="hbtn" data-a="account" title="Account / sign out" aria-label="Account and sign out" style="padding:8px 10px">👤</button>
   </div>
@@ -301,7 +317,7 @@ const LIB={
 /* ================= state ================= */
 const S={tasks:[],loaded:false,userEmail:'',
   group:'list',status:'open',list:'all',owner:'all',q:'',quick:'',
-  lastImport:null,aiOk:null,isAdmin:false,exp:new Set(),sel:new Set(),selMode:false,team:[],teamMissing:false,cats:[],catsReady:false,catsMissing:false};
+  lastImport:null,aiOk:null,isAdmin:false,notifs:[],prefs:null,notifMissing:false,exp:new Set(),sel:new Set(),selMode:false,team:[],teamMissing:false,cats:[],catsReady:false,catsMissing:false};
 let banner='';
 const GEN='General';
 const isGen=n=>{const k=normName(n);return !k||k==='general'||k==='regular'}; // treat a briefly-used 'Regular' as General too
@@ -382,7 +398,7 @@ async function loadTasks(){
     render();return}
   S.tasks=data||[];S.loaded=true;banner='';setSync('ok');refreshLists();refresh();
 }
-function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(()=>{loadTasks();loadCats();loadTeam()},200)}
+function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(()=>{loadTasks();loadCats();loadTeam();loadNotifs()},200)}
 async function loadCats(){
   const {data,error}=await supa.from('task_categories').select('*').order('name');
   if(error){S.catsMissing=/does not exist|Could not find the table/i.test(error.message);console.warn(error.message);S.catsReady=true;refresh();return}
@@ -547,6 +563,90 @@ function openSheet(title,body,foot){
   sh.classList.add('open');document.body.style.overflow='hidden';sh.scrollTop=0;
 }
 function closeSheet(){PE=null;$('#sheet').classList.remove('open');$('#sheet').innerHTML='';document.body.style.overflow='';IMP=null;render()}
+
+/* ---------- notifications: 🔔 updates + phone push ---------- */
+const isIOSdev=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const agoTxt=iso=>{const m=(Date.now()-Date.parse(iso))/6e4;if(m<1)return 'just now';if(m<60)return Math.floor(m)+' min ago';const h=m/60;if(h<24)return Math.floor(h)+' h ago';const d=h/24;if(d<2)return 'yesterday';if(d<7)return Math.floor(d)+' days ago';return new Date(iso).toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
+async function loadNotifs(){
+  const {data,error}=await supa.from('notifications').select('*').order('created_at',{ascending:false}).limit(100);
+  if(error){S.notifMissing=/does not exist|Could not find the table/i.test(error.message);return}
+  S.notifs=data||[];S.notifMissing=false;updBell();
+  if(sheetKind==='notifs'&&$('#sheet').classList.contains('open'))openNotifs(true);
+}
+function updBell(){const n=S.notifs.filter(x=>!x.read_at).length;const b=$('#nbadge');if(b)b.textContent=n?(n>99?'99+':n):''}
+function openNotifs(keepScroll){
+  const keep=keepScroll?$('#sheet').scrollTop:0;
+  let h=S.notifMissing?`<div class="banner">Updates aren't set up yet – run <b>setup-notify.sql</b> in Supabase once.</div>`:'';
+  const un=S.notifs.filter(x=>!x.read_at).length;
+  h+=`<div class="toolbar" style="margin-top:4px"><span class="grow small ink2">${un?`<b>${un}</b> new`:'All caught up'}</span>${un?'<button class="btn sm" data-a="notifAllRead">✓ Mark all read</button>':''}<button class="btn sm" data-a="notifSettings">⚙ Settings</button></div>`;
+  if(!S.notifs.length&&!S.notifMissing)h+=`<div class="empty"><div style="font-size:36px">🔔</div><p>No updates yet.</p><p class="small">You'll see new tasks, owner changes and status changes here. Choose what you hear about in ⚙ Settings.</p></div>`;
+  h+=S.notifs.map(n=>{const ic=(n.title||'').match(/^\p{Extended_Pictographic}/u);return `<div class="nt ${n.read_at?'':'unread'}" data-a="notifOpen" data-v="${n.id}"><div class="ic">${ic?ic[0]:'🔔'}</div><div class="grow"><div class="tl">${esc((n.title||'').replace(/^\p{Extended_Pictographic}️?\s*/u,''))}</div><div class="bd">${esc(n.body)}</div><div class="tm2">${agoTxt(n.created_at)}</div></div>${n.read_at?'':'<span class="ud"></span>'}</div>`}).join('');
+  openSheet('🔔 Updates',h,'');sheetKind='notifs';$('#sheet').scrollTop=keep;
+}
+async function markRead(ids){
+  if(!ids.length)return;const now=new Date().toISOString();
+  S.notifs.forEach(n=>{if(ids.includes(n.id))n.read_at=now});updBell();
+  await supa.from('notifications').update({read_at:now}).in('id',ids);
+}
+/* settings */
+const PREFS=[
+  ['assigned','A task is given to me','New tasks for me, or when I become the owner'],
+  ['my_changes','Changes to my tasks','Status changes on tasks I own (e.g. done, ordered, received)'],
+  ['new_tasks','Every new task','Whenever anyone adds a task'],
+  ['purchases','Purchases','Anything added or updated in 🛒 Purchases'],
+  ['all_activity','Everything','All new tasks, owner and status changes'],
+];
+async function loadPrefs(){
+  const {data}=await supa.from('notif_prefs').select('*').eq('email',S.userEmail.toLowerCase()).maybeSingle();
+  S.prefs=data||{email:S.userEmail.toLowerCase(),assigned:true,my_changes:true,new_tasks:false,purchases:false,all_activity:!!S.isAdmin,isDefault:true};
+}
+const swReady=(ms=4000)=>Promise.race([navigator.serviceWorker.ready,new Promise(r=>setTimeout(()=>r(null),ms))]);
+async function pushState(){
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return {ok:false,why:isIOSdev?'ios':'unsupported'};
+  if(Notification.permission==='denied')return {ok:false,why:'denied'};
+  try{const reg=await swReady();if(!reg)return {ok:false,why:'notready'};const sub=await reg.pushManager.getSubscription();return {ok:true,on:!!sub&&Notification.permission==='granted'}}catch(_){return {ok:false,why:'unsupported'}}
+}
+async function openNotifSettings(){
+  if(!S.prefs)await loadPrefs();
+  const ps=await pushState();
+  let dev;
+  if(!ps.ok)dev=ps.why==='ios'?`<p class="small ink2" style="margin:0">On iPhone/iPad, first add the app to your Home Screen (Safari → Share → Add to Home Screen), open it from there, then turn notifications on here.</p>`
+    :ps.why==='denied'?`<p class="small ink2" style="margin:0">Notifications are blocked for this app. Allow them in your phone's settings (Settings → Apps → S&amp;D/Chrome → Notifications), then come back here.</p>`
+    :ps.why==='notready'?`<p class="small ink2" style="margin:0">The app is still getting ready on this device – close this screen and open it again in a moment.</p>`:`<p class="small ink2" style="margin:0">This browser can't show notifications. Use Chrome on Android/Windows, or the installed app.</p>`;
+  else dev=ps.on?`<p class="small" style="margin:0 0 8px"><b style="color:var(--green2)">✓ On for this device</b></p><div class="toolbar" style="margin:0"><button class="btn" data-a="pushTest">Send a test</button><button class="btn danger" data-a="pushOff">Turn off on this device</button></div>`
+    :`<p class="small ink2" style="margin:0 0 8px">Get a pop-up on this phone or computer even when the app is closed.</p><button class="btn primary" data-a="pushOn">🔔 Turn on notifications on this device</button>`;
+  const P=S.prefs;
+  const h=`<div class="psec"><h3>📱 This device</h3>${dev}</div>
+    <div class="grp" style="--gc:var(--green);--gbg:var(--greenSoft)"><h3>Notify me about</h3></div>
+    ${PREFS.map(([k,t,d])=>`<div class="prefrow" data-a="prefTg" data-v="${k}"><div class="grow"><b>${t}</b><span>${d}</span></div><span class="tg ${P[k]?'on':''}"></span></div>`).join('')}
+    <p class="small muted">You're never notified about your own changes. These settings follow you to every device you sign in on.</p>`;
+  openSheet('⚙ Notification settings',h,'');sheetKind='nset';
+}
+async function savePrefs(){
+  const row={email:S.userEmail.toLowerCase(),assigned:!!S.prefs.assigned,my_changes:!!S.prefs.my_changes,new_tasks:!!S.prefs.new_tasks,purchases:!!S.prefs.purchases,all_activity:!!S.prefs.all_activity,updated_at:new Date().toISOString()};
+  const {error}=await supa.from('notif_prefs').upsert(row);if(error){toast('Could not save – '+(S.notifMissing?'run setup-notify.sql first':error.message),5000);return false}
+  S.prefs={...row};return true;
+}
+async function pushOn(){
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)){toast('This browser can\'t receive notifications.',5000);return}
+  const perm=await Notification.requestPermission();
+  if(perm!=='granted'){toast('Notifications were not allowed. You can allow them in your phone settings.',6000);openNotifSettings();return}
+  toast('Turning on…');
+  const {data,error}=await supa.functions.invoke('notify',{body:{mode:'key'}});
+  if(error||!data||!data.publicKey){toast('Phone notifications are not set up in Supabase yet (notify function).',7000);return}
+  try{
+    const reg=await swReady(8000);if(!reg){toast('The app is still getting ready – try again in a moment.',5000);return}let sub=await reg.pushManager.getSubscription();
+    if(sub){const k=sub.options&&sub.options.applicationServerKey;const cur=k?b64uEnc(new Uint8Array(k)):'';if(cur&&cur!==data.publicKey){await sub.unsubscribe();sub=null}}
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uDec(data.publicKey)});
+    await saveSub(sub);toast('Notifications on ✓',3000);
+    const t=await supa.functions.invoke('notify',{body:{mode:'test'}});void t;
+  }catch(e){console.error(e);toast('Could not turn on notifications: '+(e.message||e),7000)}
+  openNotifSettings();
+}
+async function saveSub(sub){const j=sub.toJSON();await supa.from('push_subs').upsert({endpoint:j.endpoint,email:S.userEmail.toLowerCase(),p256dh:j.keys.p256dh,auth:j.keys.auth,device:navigator.userAgent.slice(0,150)})}
+async function refreshSub(){try{if(!('serviceWorker' in navigator)||!('PushManager' in window)||Notification.permission!=='granted')return;const reg=await swReady();if(!reg)return;const sub=await reg.pushManager.getSubscription();if(sub)await saveSub(sub)}catch(_){}}
+const b64uEnc=u=>{let s='';u.forEach(c=>s+=String.fromCharCode(c));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const b64uDec=s=>{const b=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4));return Uint8Array.from(b,c=>c.charCodeAt(0))};
 
 /* ---------- team ---------- */
 async function loadTeam(){
@@ -1329,6 +1429,17 @@ const A={
   subAdd:el=>subAddFrom(el),
   subEdit:el=>subEdit(el),
   team:()=>openTeam(),
+  notifs:()=>openNotifs(),
+  notifAllRead:async()=>{await markRead(S.notifs.filter(n=>!n.read_at).map(n=>n.id));openNotifs(true)},
+  notifOpen:async el=>{const n=S.notifs.find(x=>x.id===+el.dataset.v);if(!n)return;markRead(n.read_at?[]:[n.id]);
+    const t=S.tasks.find(x=>x.id===n.task_id);if(t){closeSheet();editTask(t)}else{toast('That task has been deleted');openNotifs(true)}},
+  notifSettings:()=>openNotifSettings(),
+  prefTg:async el=>{const k=el.dataset.v;S.prefs[k]=!S.prefs[k];el.querySelector('.tg').classList.toggle('on',S.prefs[k]);if(!(await savePrefs())){S.prefs[k]=!S.prefs[k];el.querySelector('.tg').classList.toggle('on',S.prefs[k])}},
+  pushOn:()=>pushOn(),
+  pushOff:async()=>{try{const reg=await swReady();const sub=reg&&await reg.pushManager.getSubscription();if(sub){await supa.from('push_subs').delete().eq('endpoint',sub.endpoint);await sub.unsubscribe()}toast('Turned off on this device')}catch(e){toast('Could not turn off: '+(e.message||e))}openNotifSettings()},
+  pushTest:async()=>{toast('Sending…');const {data,error}=await supa.functions.invoke('notify',{body:{mode:'test'}});
+    if(error){toast('Test failed – is the notify function deployed in Supabase?',6000);return}
+    toast(data&&data.sent?'Test sent – check your notifications ✓':'No devices found – turn notifications on first',5000)},
   shareView:()=>openShare(filtered(),viewHeading()),
   selMode:()=>{S.selMode=true;S.sel.clear();render();toast('Tap tasks to select them')},
   selOff:()=>{S.selMode=false;S.sel.clear();render()},
@@ -1483,8 +1594,13 @@ async function boot(){
   supa.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.reload()});
   render();
   setTimeout(()=>{if(!S.loaded&&!banner)setSync('warn')},8000);
-  await Promise.all([loadTasks(),loadCats(),loadTeam()]);
-  supa.channel('tasks-db').on('postgres_changes',{event:'*',schema:'public',table:'tasks'},scheduleReload).on('postgres_changes',{event:'*',schema:'public',table:'task_categories'},scheduleReload).on('postgres_changes',{event:'*',schema:'public',table:'team_members'},scheduleReload).subscribe();
+  await Promise.all([loadTasks(),loadCats(),loadTeam(),loadNotifs()]);
+  refreshSub();
+  { const qp=new URLSearchParams(location.search);const tid=qp.get('task');
+    if(tid){const t=S.tasks.find(x=>x.id===tid);if(t){editTask(t);markRead(S.notifs.filter(n=>n.task_id===tid&&!n.read_at).map(n=>n.id))}}
+    else if(qp.has('updates'))openNotifs();
+    if(tid||qp.has('updates'))history.replaceState(null,'',location.pathname); }
+  supa.channel('tasks-db').on('postgres_changes',{event:'*',schema:'public',table:'tasks'},scheduleReload).on('postgres_changes',{event:'*',schema:'public',table:'task_categories'},scheduleReload).on('postgres_changes',{event:'*',schema:'public',table:'team_members'},scheduleReload).on('postgres_changes',{event:'*',schema:'public',table:'notifications'},()=>loadNotifs()).subscribe();
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleReload()});
   window.addEventListener('online',scheduleReload);
   setInterval(()=>{if(!S.loaded)loadTasks()},15000);
