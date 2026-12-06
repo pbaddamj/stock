@@ -148,7 +148,7 @@ function render(){
     h+=`<div class="mem"><div class="top"><div class="av">${esc((m.name||'?').slice(0,1).toUpperCase())}</div>
       <div class="grow"><div class="nm">${esc(m.name)}${adm?'<span class="pill admin">ADMIN</span>':''}${isMe(m)?'<span class="pill you">YOU</span>':''}</div>
       <div class="small ink2">${esc(m.email||'no email')}${m.phone?' · '+esc(m.phone):''}</div></div>
-      <button class="btn sm" data-a="edit" data-id="${m.id}">Edit</button></div>
+      <div style="display:flex;flex-direction:column;gap:4px">${m.email?`<button class="btn sm" data-a="testNotif" data-id="${m.id}" title="Send a test notification">🔔 Test</button>`:''}<button class="btn sm" data-a="edit" data-id="${m.id}">Edit</button></div></div>
       <div class="apps">${acc}</div>${adm?'<div class="small muted" style="margin-top:6px">Admins have every app and feature</div>':''}
       <div class="login">${login}</div></div>`;
   }
@@ -246,7 +246,17 @@ async function save(){
   if(made)showLogin(added,made);else toast('Saved');
 }
 
+async function testNotif(m){
+  toast('Sending test to '+m.name+'…');
+  const {data,error}=await supa.functions.invoke('notify',{body:{mode:'test',email:m.email,from:(S.me&&S.me.name)||''}});
+  if(error){let info=null;try{info=await error.context.json()}catch(_){}
+    toast(error.name==='FunctionsFetchError'||(error.context&&error.context.status===404)?'The notify function is not set up in Supabase yet.':'Test failed: '+((info&&info.error)||error.message),6000);return}
+  if(data.sent)toast(`Test sent to ${m.name} on ${data.sent} device${data.sent>1?'s':''} ✓`,5000);
+  else if(data.devices)toast(`${m.name}'s devices didn't accept it – ask them to open the app and turn notifications on again.`,7000);
+  else toast(`${m.name} hasn't turned on notifications on any device yet (AIs → 🔔 → ⚙ Settings).`,7000);
+}
 const A={
+  testNotif:el=>testNotif(S.team.find(x=>x.id===el.dataset.id)),
   add:()=>openEdit(null),
   edit:el=>openEdit(S.team.find(x=>x.id===el.dataset.id)),
   toggle:el=>toggle(el),
