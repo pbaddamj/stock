@@ -457,7 +457,7 @@ function render(){
   const st=(k,n,l,cls='')=>`<div class="stat ${cls} ${S.quick===k?'on':''}" data-a="quick" data-v="${k}" style="${S.quick===k?'border-color:var(--green2);box-shadow:inset 0 0 0 1px var(--green2)':''}"><b>${n}</b><span>${l}</span></div>`;
   h+=`<div class="toolbar">
     <button class="btn primary big" data-a="openImport" style="flex:1;min-width:200px">📷 Scan / import tasks</button>
-    <button class="btn big" data-a="newTask">+ Add</button>
+    <button class="btn big" data-a="newTask">${S.list!=='all'&&isPur(S.list)?'+ Purchase':'+ Add'}</button>
   </div>
   <div class="catbar">${catChips()}</div>
   <div class="summary">${st('',open.length,'Open')}${st('over',over,'Overdue',over?'red':'')}${st('week',week,'Due in 7 days')}${st('noown',noown,'No owner')}</div>
@@ -812,6 +812,7 @@ async function deleteEvent(name){
 let E=null;
 function editTask(t){
   E=t?{...t}:{id:uid('t'),title:'',details:'',owner:S.owner!=='all'&&S.owner!=='__none'?S.owner:'',due_date:'',list_name:S.list!=='all'?S.list:GEN,section:'',status:'open',priority:'normal',source:'Typed in',created_by:S.userEmail,isNew:true};
+  if(isPurTask(E))return editPurchase();
   const seg=(k,opts)=>`<div class="seg" data-seg="${k}">${opts.map(([v,l])=>`<button class="${E[k]===v?'on':''}" data-a="eseg" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
   const body=`<label class="fl" style="margin-bottom:10px">Task<textarea data-e="title" rows="2" placeholder="What needs doing?">${esc(E.title)}</textarea></label>
     <div class="fields">
@@ -834,6 +835,37 @@ function editTask(t){
   renderEditSubs();
   if(E.isNew)setTimeout(()=>{const f=document.querySelector('[data-e=title]');f&&f.focus()},50);
 }
+/* simpler form for Purchases: what to buy + item list; order/receipt via the tracker */
+function editPurchase(){
+  if(!E.pitems)E.pitems=purItems(E).map(x=>({id:x.id||uid('pi'),title:x.title,qty:x.qty||''}));
+  const body=`<label class="fl" style="margin-bottom:10px">What are we buying?<textarea data-e="title" rows="2" placeholder="e.g. Curtains for the snug">${esc(E.title)}</textarea></label>
+    <div class="psec" style="margin-bottom:12px"><h3>🛒 Items to buy</h3><div id="epitems"></div></div>
+    <div class="fields">
+      <label class="fl">Who's buying it?<input type="text" data-e="owner" list="dl-owners" value="${esc(E.owner)}" placeholder="optional"></label>
+      <label class="fl">Needed by<input type="date" data-e="due_date" value="${esc(E.due_date||'')}"></label>
+      <label class="fl">Event / category${catSelect('data-e="list_name"',catName(E))}</label>
+    </div>
+    <div class="fl" style="margin-bottom:12px">Priority<div class="starpick" id="epri">${[1,2,3].map(n=>`<button class="${n<=priN(E)?'on':''}" data-a="epri" data-v="${n}" aria-label="${n} star${n>1?'s':''}">★</button>`).join('')}<span>${PRIL[E.priority]||'Normal'}</span></div></div>
+    <label class="fl" style="margin-bottom:12px">Notes (optional)<textarea data-e="details" rows="2" placeholder="Colour, size, link, budget…">${esc(E.details)}</textarea></label>
+    ${E.isNew?'':`<div class="fl" style="margin-bottom:6px">Progress – tap a stage to update the order or receipt</div>${purTrack(E).replace(/data-a="purStep"/g,'data-a="purStepE"')}<div style="height:12px"></div>`}
+    ${E.isNew||!E.owner?'':`<button class="btn" data-a="remindE" style="margin-bottom:12px">🔔 Send WhatsApp reminder to ${esc(E.owner)}</button>`}
+    ${E.isNew?'':`<p class="small muted">Added${E.created_by?' by '+esc(E.created_by):''}${E.created_at?' · '+new Date(E.created_at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):''}</p>`}`;
+  const foot=`<span class="grow"></span>${E.isNew?'':`<button class="btn danger" data-a="delTask">Delete</button>`}<button class="btn primary" data-a="saveEdit">${E.isNew?'Add purchase':'Save'}</button>`;
+  openSheet(E.isNew?'🛒 New purchase':'🛒 Purchase',body,foot);
+  renderEditItems();
+  if(E.isNew)setTimeout(()=>{const f=document.querySelector('[data-e=title]');f&&f.focus()},50);
+}
+function renderEditItems(){
+  const box=$('#epitems');if(!box)return;
+  box.innerHTML=E.pitems.map((x,i)=>`<div class="pitem" data-epi="${i}"><input type="text" data-epf="title" value="${esc(x.title)}" placeholder="Item"><input type="text" class="q" data-epf="qty" value="${esc(x.qty)}" placeholder="Qty"><button class="btn sm" data-a="epiDel" aria-label="Remove">✕</button></div>`).join('')
+    +`<div class="pitem"><input type="text" data-epiadd placeholder="${E.pitems.length?'Add another item…':'Add an item (e.g. curtain rail)…'}" enterkeyhint="done"><input type="text" class="q" data-epiaddq placeholder="Qty"><button class="btn sm" data-a="epiAdd">Add</button></div>
+     <p class="small muted" style="margin:4px 0 0">Press Enter after each item. Leave it empty if the purchase is just one thing.</p>`;
+}
+function epiAdd(){
+  const i=document.querySelector('[data-epiadd]'),q=document.querySelector('[data-epiaddq]');const v=(i&&i.value||'').trim();if(!v){i&&i.focus();return}
+  v.split(/;|\n/).map(x=>x.trim()).filter(Boolean).forEach((title,n,arr)=>E.pitems.push({id:uid('pi'),title,qty:arr.length===1?(q.value||'').trim():''}));
+  renderEditItems();const n=document.querySelector('[data-epiadd]');n&&n.focus();
+}
 function renderEditSubs(){
   const box=$('#esubs');if(!box)return;
   box.innerHTML=E.subtasks.map((x,i)=>`<div class="esub ${x.done?'done':''}" data-es="${i}"><button class="stick" data-a="esTick">${x.done?'✓':''}</button><input type="text" data-est value="${esc(x.title)}"><button class="btn sm" data-a="esDel" aria-label="Remove">✕</button></div>`).join('')
@@ -845,8 +877,18 @@ function esAdd(){
   renderEditSubs();const n=document.querySelector('[data-esadd]');n&&n.focus();
 }
 async function saveEdit(){
+  if(isPurTask(E)){
+    if(document.querySelector('[data-epiadd]')&&document.querySelector('[data-epiadd]').value.trim())epiAdd();
+    const items=(E.pitems||[]).filter(x=>String(x.title||'').trim());
+    if(!E.title.trim()){if(items.length===1)E.title=items[0].title;else{toast('Please say what you are buying');return}}
+    const t={...E};delete t.isNew;delete t.pitems;delete t._statusTouched;
+    t.title=t.title.trim();t.owner=canonOwner(t.owner);t.list_name=canonList(t.list_name);
+    t.purchase={...purOf(E),items};
+    try{await saveTask(t);toast(E.isNew?'Purchase added 🛒':'Saved');closeSheet()}catch(e){writeErr(e)}
+    return;
+  }
   if(!E.title.trim()){toast('Please type the task first');return}
-  const t={...E};delete t.isNew;
+  const t={...E};delete t.isNew;delete t.pitems;
   t.title=t.title.trim();t.owner=canonOwner(t.owner);t.list_name=canonList(t.list_name);
   const pend=document.querySelector('[data-esadd]');if(pend&&pend.value.trim()){pend.value.split(/\n|;/).map(x=>x.trim()).filter(Boolean).forEach(title=>t.subtasks.push({id:uid('s'),title,done:false}))}
   t.subtasks=(t.subtasks||[]).filter(x=>x.title.trim());
@@ -1303,6 +1345,13 @@ const A={
   prio:async el=>{const t=taskOfEl(el);const n=priN(t)%3+1;const prev=t.priority;
     try{await saveTask({...t,priority:PRIK[n]});render();toast(`Priority: ${PRIL[PRIK[n]]} ${'★'.repeat(n)}`,2500,{label:'Undo',run:async()=>{try{await saveTask({...S.tasks.find(x=>x.id===t.id),priority:prev});render()}catch(e){writeErr(e)}}})}catch(e){writeErr(e)}},
   epri:el=>{const n=+el.dataset.v;E.priority=PRIK[n];document.querySelectorAll('#epri button').forEach(b=>b.classList.toggle('on',+b.dataset.v<=n));document.querySelector('#epri span').textContent=PRIL[E.priority]},
+  epiAdd:()=>epiAdd(),
+  epiDel:el=>{E.pitems.splice(+el.closest('[data-epi]').dataset.epi,1);renderEditItems()},
+  purStepE:async el=>{ // from the purchase form: save edits first, then open the stage
+    const v=el.dataset.v;const items=(E.pitems||[]).filter(x=>String(x.title||'').trim());
+    const t={...E};delete t.isNew;delete t.pitems;t.purchase={...purOf(E),items};
+    try{await saveTask(t)}catch(e){writeErr(e);return}
+    openPurchase(S.tasks.find(x=>x.id===t.id)||t,v)},
   purStep:el=>{const t=taskOfEl(el);if(t)openPurchase(t,el.dataset.v)},
   pseg:el=>{if(el.dataset.k==='order'){PE.order.status=el.dataset.v;if(el.dataset.v!=='none'&&!PE.order.date)PE.order.date=today();if(el.dataset.v!=='placed')PE.rec.on=PE.rec.on&&el.dataset.v!=='cancelled'?PE.rec.on:false}
     else{PE.rec.on=el.dataset.v==='yes';if(PE.rec.on){PE.rec.date=PE.rec.date||today();PE.rec.by=PE.rec.by||myName()}}
@@ -1374,6 +1423,7 @@ document.addEventListener('input',e=>{
     if(el.dataset.po){PE.order[el.dataset.po]=el.value;return}
     if(el.dataset.pr){PE.rec[el.dataset.pr]=el.value;return}
   }
+  if(el.dataset.epf&&E&&E.pitems){E.pitems[+el.closest('[data-epi]').dataset.epi][el.dataset.epf]=el.value;return}
   if(el.matches('[data-est]')&&E){E.subtasks[+el.closest('[data-es]').dataset.es].title=el.value;return}
   if(el.dataset.e&&E){E[el.dataset.e]=el.value;if(el.dataset.e==='list_name'){const keep=$('#sheet').scrollTop;editTask({...E});$('#sheet').scrollTop=keep}return}
   if(el.dataset.i&&IMP){IMP[el.dataset.i]=el.value;if(el.dataset.i==='text'){const b=document.querySelector('[data-a=runImport]');if(b)b.disabled=!(IMP.files.some(f=>f.kind!=='other')||IMP.text.trim())}return}
@@ -1386,6 +1436,7 @@ document.addEventListener('keydown',e=>{
   if(el.matches('[data-subadd]')){e.preventDefault();subAddFrom(el)}
   else if(el.matches('[data-esadd]')){e.preventDefault();esAdd()}
   else if(el.matches('[data-piadd],[data-piaddq]')){e.preventDefault();piAddFromInput()}
+  else if(el.matches('[data-epiadd],[data-epiaddq]')){e.preventDefault();epiAdd()}
 });
 document.addEventListener('change',e=>{
   const el=e.target;
