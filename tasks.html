@@ -69,6 +69,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 .grp h3{font-size:16px;color:var(--gc,var(--ink2));margin:0;font-weight:700;flex:1;line-height:1.25}
 .grp h3 .cnt{font-size:12px;font-weight:600;color:var(--ink2);margin-left:4px;white-space:nowrap}
 .gwrap .task{border-left:4px solid var(--gc)}
+.pstage{border:1px solid #c6d8c6;background:var(--greenSoft);color:var(--green);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;cursor:pointer;line-height:1.6}
+.pstage.order{border-color:#b9cdea;background:var(--blueSoft);color:var(--blue)}
+.pill.ordered{background:var(--blueSoft);color:var(--blue)}
+.pill.recv{background:var(--greenSoft);color:var(--green)}
+.pill.deliv{background:#ecebe6;color:#555;cursor:pointer}
+.pill.deliv.late{background:var(--redSoft);color:var(--red)}
 .chip .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dc);box-shadow:0 0 0 2px #fff}
 .evtag{color:var(--dc);font-weight:600}
 .task{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:6px;align-items:start}
@@ -278,6 +284,9 @@ const catName=t=>{const n=(t&&t.list_name)||'';return isGen(n)?GEN:isPur(n)?PUR:
 const PUR='Purchases';
 const isPur=n=>{const k=normName(n);return k==='purchases'||k==='purchase'};
 const FIXED=[{id:'general',name:'General',icon:'📌',fixed:true,general:true},{id:'purchases',name:'Purchases',icon:'🛒',fixed:true}];
+const isPurTask=t=>catName(t)===PUR;
+// Purchases go To buy -> Ordered (optional delivery date) -> Received, stored on the task's status
+const PURL={open:'To buy',doing:'Ordered',done:'Received'};
 const catIcon=n=>{const c=FIXED.find(f=>normName(f.name)===normName(catName({list_name:n})));return c?c.icon:'🎉'};
 function catsAll(){ // General first, then dated events (soonest first), then undated A-Z
   const m=new Map();FIXED.forEach(f=>m.set(normName(f.name),{...f}));
@@ -356,11 +365,18 @@ function refreshLists(){
 async function saveTask(t){
   const row={...t,updated_at:new Date().toISOString()};
   row.due_date=isoDate(row.due_date)||null;
+  if(isPurTask(row)){
+    if(row.status==='open'){row.ordered_on=null;row.received_on=null}
+    if(row.status!=='open'&&!row.ordered_on)row.ordered_on=today();
+    if(row.status==='done'){if(!row.received_on)row.received_on=today()}else row.received_on=null;
+  }
+  for(const k of ['ordered_on','delivery_date','received_on'])if(k in row)row[k]=isoDate(row[k])||null;
   row.subtasks=subsOf(row);
   if(row.status==='done'&&!row.done_at)row.done_at=new Date().toISOString();
   if(row.status!=='done')row.done_at=null;
   let {error}=await supa.from('tasks').upsert(row);
   if(error&&/subtasks/i.test(error.message||'')&&!row.subtasks.length){delete row.subtasks;({error}=await supa.from('tasks').upsert(row))} // DB not updated yet
+  if(error&&/ordered_on|delivery_date|received_on/.test(error.message||'')){const pur=row.ordered_on||row.delivery_date||row.received_on;['ordered_on','delivery_date','received_on'].forEach(k=>delete row[k]);({error}=await supa.from('tasks').upsert(row));if(!error&&pur&&!S.purWarned){S.purWarned=true;toast('Saved – to keep order/delivery dates, run the Purchases SQL in Supabase once.',7000)}}
   if(error)throw error;
   const i=S.tasks.findIndex(x=>x.id===row.id);if(i>=0)S.tasks[i]=row;else S.tasks.push(row);
   refreshLists();
@@ -456,7 +472,16 @@ function taskRow(t){
   if(S.group!=='owner')meta.push(t.owner?`<span class="pill own">👤 ${esc(t.owner)}</span>`:`<span class="pill noown">No owner</span>`);
   if(t.owner&&t.status!=='done')meta.push(`<button class="bell" data-a="remind" title="Send a WhatsApp reminder to ${esc(t.owner)}">🔔 Remind</button>`);
   if(t.due_date)meta.push(`<span class="pill ${dc}">${dc==='over'?'Overdue · ':''}${esc(nice(t.due_date))}</span>`);
-  if(t.status==='doing')meta.push(`<span class="pill doing">In progress</span>`);
+  if(isPurTask(t)){
+    if(t.status==='open')meta.push(`<button class="pstage order" data-a="purOrder" title="Mark as ordered">📦 Mark ordered</button>`);
+    else if(t.status==='doing'){
+      meta.push(`<span class="pill ordered">📦 Ordered${t.ordered_on?' '+esc(nice(t.ordered_on)):''}</span>`);
+      meta.push(`<button class="pill deliv ${t.delivery_date&&t.delivery_date<today()?'late':''}" data-a="purDelivery" style="border:0" title="Expected delivery">🚚 ${t.delivery_date?(t.delivery_date<today()?'Late · ':'')+esc(nice(t.delivery_date)):'Add delivery date'}</button>`);
+      meta.push(`<button class="pstage" data-a="purRecv">✅ Received</button>`);
+    }
+    else meta.push(`<span class="pill recv">✅ Received${t.received_on?' '+esc(nice(t.received_on)):''}</span>`);
+  }
+  else if(t.status==='doing')meta.push(`<span class="pill doing">In progress</span>`);
   if(S.group!=='list'&&S.list==='all')meta.push(`<span class="evtag" style="--dc:${catColor(catName(t))[0]}">● ${esc(catName(t))}</span>`);
   if(t.section&&S.group==='list')meta.push(`<span class="muted">${esc(t.section)}</span>`);
   const [d,n]=subCount(t);const exp=S.exp.has(t.id);
@@ -697,7 +722,8 @@ function editTask(t){
     </div>
     <div class="fl" style="margin-bottom:12px">Sub-tasks <span class="muted" style="font-weight:400">– the task completes itself when every sub-task is ticked</span><div id="esubs" style="margin-top:4px"></div></div>
     <label class="fl" style="margin-bottom:12px">Details / notes<textarea data-e="details" rows="3" placeholder="Extra info, quantities, updates…">${esc(E.details)}</textarea></label>
-    <div class="fl" style="margin-bottom:12px">Status ${seg('status',[['open','To do'],['doing','In progress'],['done','Done']])}</div>
+    <div class="fl" style="margin-bottom:12px">${isPurTask(E)?'Purchase status':'Status'} ${seg('status',isPurTask(E)?[['open','🛒 To buy'],['doing','📦 Ordered'],['done','✅ Received']]:[['open','To do'],['doing','In progress'],['done','Done']])}</div>
+    ${isPurTask(E)?`<div class="fields"><label class="fl">Expected delivery (optional)<input type="date" data-e="delivery_date" value="${esc(E.delivery_date||'')}"></label><div class="fl small" style="justify-content:flex-end;color:var(--ink2);font-weight:400">${E.ordered_on?'Ordered '+esc(niceLong(E.ordered_on)):''}${E.received_on?'<br>Received '+esc(niceLong(E.received_on)):''}</div></div>`:''}
     <div class="fl" style="margin-bottom:12px">Priority<div class="starpick" id="epri">${[1,2,3].map(n=>`<button class="${n<=priN(E)?'on':''}" data-a="epri" data-v="${n}" aria-label="${n} star${n>1?'s':''}">★</button>`).join('')}<span>${PRIL[E.priority]||'Normal'}</span></div></div>
     ${E.isNew||!E.owner?'':`<button class="btn" data-a="remindE" style="margin-bottom:12px">🔔 Send WhatsApp reminder to ${esc(E.owner)}</button>`}
     ${E.last_reminded_at?`<p class="small muted" style="margin-top:-6px">Last reminder sent ${new Date(E.last_reminded_at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}</p>`:''}
@@ -1069,6 +1095,7 @@ function shareText(tasks,{by='list',subs=true,heading=''}={}){
       if(by!=='due'&&t.due_date&&t.status!=='done')bits.push(`📅 ${nice(t.due_date)}`);
       if(by!=='list'&&catName(t)!==GEN)bits.push(`🎉 ${catName(t)}`);
       const [d,n]=subCount(t);if(n)bits.push(`${d}/${n} done`);
+      if(isPurTask(t))bits.unshift(t.status==='open'?'🛒 to buy':t.status==='doing'?`📦 ordered${t.delivery_date?`, delivery ${nice(t.delivery_date)}`:''}`:'✅ received');
       s+=`${t.status==='done'?'✅':'▫️'} ${t.title}${priN(t)===3?' ⭐⭐⭐':''}${bits.length?` – ${bits.join(' · ')}`:''}\n`;
       if(subs)subsOf(t).forEach(x=>s+=`      ${x.done?'☑️':'◽'} ${x.title}\n`);
     }
@@ -1150,8 +1177,8 @@ const A={
   status:el=>{S.status=el.dataset.v;render()},
   quick:el=>{S.quick=S.quick===el.dataset.v?'':el.dataset.v;if(S.quick)S.status='open';render()},
   tick:async el=>{const t=S.tasks.find(x=>x.id===el.closest('.task').dataset.id);if(!t)return;const prev=t.status;
-    const n={...t,status:t.status==='done'?'open':'done'};
-    try{await saveTask(n);render();if(n.status==='done')toast('Done ✓',3500,{label:'Undo',run:async()=>{try{await saveTask({...n,status:prev});render()}catch(e){writeErr(e)}}})}catch(e){writeErr(e)}},
+    const n={...t,status:t.status==='done'?(isPurTask(t)&&t.ordered_on?'doing':'open'):'done'};
+    try{await saveTask(n);render();if(n.status==='done')toast(isPurTask(t)?'Received ✓':'Done ✓',3500,{label:'Undo',run:async()=>{try{await saveTask({...n,status:prev});render()}catch(e){writeErr(e)}}})}catch(e){writeErr(e)}},
   expand:el=>{const id=el.closest('.task').dataset.id;if(S.exp.has(id))S.exp.delete(id);else S.exp.add(id);render();
     const t=S.tasks.find(x=>x.id===id);if(S.exp.has(id)&&!subsOf(t).length){const i=document.querySelector(`.task[data-id="${id}"] [data-subadd]`);if(i)i.focus()}},
   subTick:el=>{const t=taskOfEl(el);const sid=el.closest('.sub').dataset.sid;updateSubs(t,subsOf(t).map(x=>x.id===sid?{...x,done:!x.done}:x))},
@@ -1174,6 +1201,17 @@ const A={
   prio:async el=>{const t=taskOfEl(el);const n=priN(t)%3+1;const prev=t.priority;
     try{await saveTask({...t,priority:PRIK[n]});render();toast(`Priority: ${PRIL[PRIK[n]]} ${'★'.repeat(n)}`,2500,{label:'Undo',run:async()=>{try{await saveTask({...S.tasks.find(x=>x.id===t.id),priority:prev});render()}catch(e){writeErr(e)}}})}catch(e){writeErr(e)}},
   epri:el=>{const n=+el.dataset.v;E.priority=PRIK[n];document.querySelectorAll('#epri button').forEach(b=>b.classList.toggle('on',+b.dataset.v<=n));document.querySelector('#epri span').textContent=PRIL[E.priority]},
+  purOrder:async el=>{const t=taskOfEl(el);
+    const v=await modal(`<h3>📦 Order placed</h3><p class="ink2 small" style="margin:0 0 8px">${esc(t.title)}</p><label class="fl">Expected delivery date (optional)<input type="date" name="d" value="${esc(t.delivery_date||'')}"></label>`,{ok:'Mark ordered'});
+    if(!v)return;const prev={status:t.status,ordered_on:t.ordered_on||null,delivery_date:t.delivery_date||null};
+    try{await saveTask({...t,status:'doing',ordered_on:today(),delivery_date:v.d||null});render();
+      toast('Marked as ordered',3500,{label:'Undo',run:async()=>{try{await saveTask({...S.tasks.find(x=>x.id===t.id),...prev});render()}catch(e){writeErr(e)}}})}catch(e){writeErr(e)}},
+  purDelivery:async el=>{const t=taskOfEl(el);
+    const v=await modal(`<h3>🚚 Expected delivery</h3><p class="ink2 small" style="margin:0 0 8px">${esc(t.title)}</p><label class="fl">Delivery date<input type="date" name="d" value="${esc(t.delivery_date||'')}"></label>`,{ok:'Save'});
+    if(!v)return;try{await saveTask({...t,delivery_date:v.d||null});render()}catch(e){writeErr(e)}},
+  purRecv:async el=>{const t=taskOfEl(el);const prev={status:t.status,received_on:t.received_on||null};
+    try{await saveTask({...t,status:'done',received_on:today()});render();
+      toast('Received ✓',3500,{label:'Undo',run:async()=>{try{await saveTask({...S.tasks.find(x=>x.id===t.id),...prev});render()}catch(e){writeErr(e)}}})}catch(e){writeErr(e)}},
   moveTask:el=>moveTask(S.tasks.find(x=>x.id===el.closest('.task').dataset.id)),
   edit:el=>editTask(S.tasks.find(x=>x.id===el.closest('.task').dataset.id)),
   newTask:()=>editTask(null),
@@ -1221,7 +1259,7 @@ document.addEventListener('input',e=>{
   const el=e.target;
   if(el.value==='__new')return;
   if(el.matches('[data-est]')&&E){E.subtasks[+el.closest('[data-es]').dataset.es].title=el.value;return}
-  if(el.dataset.e&&E){E[el.dataset.e]=el.value;return}
+  if(el.dataset.e&&E){E[el.dataset.e]=el.value;if(el.dataset.e==='list_name'){const keep=$('#sheet').scrollTop;editTask({...E});$('#sheet').scrollTop=keep}return}
   if(el.dataset.i&&IMP){IMP[el.dataset.i]=el.value;if(el.dataset.i==='text'){const b=document.querySelector('[data-a=runImport]');if(b)b.disabled=!(IMP.files.some(f=>f.kind!=='other')||IMP.text.trim())}return}
   if(el.dataset.rf&&IMP){const i=+el.closest('[data-r]').dataset.r;const r=IMP.rows[i];
     if(el.dataset.rf==='on'){r.on=el.checked;el.closest('.rv').classList.toggle('off',!r.on);updReviewFoot()}else r[el.dataset.rf]=el.value;return}
