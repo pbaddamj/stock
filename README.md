@@ -62,6 +62,7 @@ breaks, shifts, leave, duties, payouts) is marked 🧪 TEST, test clock-ins can 
 Outside test mode, staff can **Undo clock-in** for 5 minutes after an accidental tap.
 
 How Rota works:
+- **Who's in** (managers and admins): live board of who is on shift, on break, clocked out, not clocked in yet (5 min after their rota'd start), due later, or on leave today.
 - Staff clock in/out on their own phone. Breaks are unpaid and taken off. Clock times are set by the server, never typed by staff.
 - On Android, a notification with a ☕ Break / ▶ Resume button stays while on shift (staff turn it on from the Today screen).
 - Only **approved** hours count for pay. Any correction keeps the original clocked times, who changed them and the reason, and needs approving again.
