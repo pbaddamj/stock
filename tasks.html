@@ -88,6 +88,16 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 .track .late{background:var(--redSoft);border-radius:12px;padding:4px 2px 6px}
 .track .bad .dot{border-color:var(--red);color:var(--red)}
 .track .bad .lb{color:var(--red)}
+.chk{display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px dashed var(--line);cursor:pointer;user-select:none}
+.chk:last-of-type{border-bottom:0}
+.chk .bx{flex:none;width:24px;height:24px;border-radius:7px;border:2px solid #b9b2a2;background:#fff;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.chk.on .bx{background:var(--green2);border-color:var(--green2)}
+.chk .q{margin-left:auto;font-size:12px;color:var(--ink2);white-space:nowrap}
+.chk.on .t{color:var(--ink2)}
+.chkhead{display:flex;align-items:center;gap:8px;margin:12px 0 4px;font-size:12px;font-weight:700;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}
+.chkhead .btn{text-transform:none;letter-spacing:0;font-weight:600}
+.pbanner{background:var(--redSoft);border:1px solid #efc4bf;color:#7d231d;border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px}
+.pbanner code{display:block;background:#fff;border-radius:8px;padding:8px;margin-top:6px;font-size:12px;white-space:pre-wrap;color:#1d2420}
 .pitems{grid-column:2;font-size:13px;color:var(--ink2);cursor:pointer}
 .psec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px;scroll-margin-top:70px}
 .psec h3{margin:0 0 10px;font-size:16px;display:flex;align-items:center;gap:8px}
@@ -331,17 +341,21 @@ const isPurTask=t=>catName(t)===PUR;
 const PURL={open:'To buy',doing:'Ordered',done:'Received'};
 const purOf=t=>(t&&t.purchase&&typeof t.purchase==='object'&&!Array.isArray(t.purchase))?t.purchase:{};
 const purItems=t=>{const p=purOf(t);return Array.isArray(p.items)?p.items:subsOf(t).map(x=>({id:x.id,title:x.title,qty:''}))};
+const cpItem=x=>({id:x.id||uid('pi'),title:x.title||'',qty:x.qty||'',ordered:!!x.ordered,received:!!x.received});
+const PUR_SQL="alter table public.tasks add column if not exists ordered_on date;\nalter table public.tasks add column if not exists delivery_date date;\nalter table public.tasks add column if not exists received_on date;\nalter table public.tasks add column if not exists purchase jsonb;";
+const purDbBanner=()=>S.noPurCol?`<div class="pbanner"><b>⚠ Item lists can't be saved yet.</b> The database needs one update: in Supabase open SQL Editor, paste this and Run, then reopen the app.<code>${esc(PUR_SQL)}</code><button class="btn sm" data-a="copyPurSql" style="margin-top:6px">📋 Copy SQL</button></div>`:'';
 const myName=()=>{const m=S.team.find(x=>(x.email||'').toLowerCase()===String(S.userEmail||'').toLowerCase());return m?m.name:(S.userEmail||'').split('@')[0]};
 function purTrack(t,interactive=true){
   const p=purOf(t),o=p.order||{},r=p.receipt||{},st=t.status,items=purItems(t);
   const cancelled=st==='open'&&o.status==='cancelled';
   const late=st==='doing'&&t.delivery_date&&t.delivery_date<today();
+  const nO=items.filter(x=>x.ordered).length,nR=items.filter(x=>x.received).length,nI=items.length;
   const steps=[
     {k:'buy',n:1,label:'To buy',sub:items.length?`${items.length} item${items.length>1?'s':''}${t.due_date?' · by '+nice(t.due_date):''}`:(t.due_date?'by '+nice(t.due_date):'Add items'),cls:st==='open'?'cur':'done'},
     {k:'ord',n:2,label:cancelled?'Cancelled':'Ordered',
-      sub:cancelled?(o.date?nice(o.date):'Tap to re-order'):st==='open'?'Tap when ordered':[o.date||t.ordered_on?nice(o.date||t.ordered_on):'',t.delivery_date?`🚚 ${late?'late ':''}${nice(t.delivery_date)}`:''].filter(Boolean).join(' · ')||'Placed',
+      sub:cancelled?(o.date?nice(o.date):'Tap to re-order'):st==='open'?'Tap when ordered':[nI>1&&nO&&nO<nI?`${nO}/${nI} items`:'',o.date||t.ordered_on?nice(o.date||t.ordered_on):'',t.delivery_date?`🚚 ${late?'late ':''}${nice(t.delivery_date)}`:''].filter(Boolean).join(' · ')||'Placed',
       cls:cancelled?'bad':st==='doing'?(late?'late':'cur'):st==='done'?'done':''},
-    {k:'rec',n:3,label:'Received',sub:st==='done'?[nice(r.date||t.received_on||''),r.by].filter(Boolean).join(' · '):'Tap when received',cls:st==='done'?'fin':''},
+    {k:'rec',n:3,label:'Received',sub:st==='done'?[nice(r.date||t.received_on||''),r.by].filter(Boolean).join(' · '):nR?`${nR} of ${nI} arrived`:'Tap when received',cls:st==='done'?'fin':''},
   ];
   return `<div class="track">${steps.map(x=>`<button class="st ${x.cls}" ${interactive?`data-a="purStep" data-v="${x.k}"`:`data-pjump="${x.k}"`} aria-label="${x.label}"><span class="dot">${x.cls==='done'||x.cls==='fin'?'✓':x.cls==='bad'?'✕':x.n}</span><span class="lb">${x.label}</span><span class="sb">${esc(x.sub)}</span></button>`).join('')}</div>`;
 }
@@ -396,7 +410,7 @@ async function loadTasks(){
   if(error){setSync('err');
     banner=/does not exist|Could not find the table/i.test(error.message)?'The tasks table has not been set up yet. In Supabase open SQL Editor and run setup-tasks.sql once.':'Could not reach the database. Check your connection – it will retry automatically.';
     render();return}
-  S.tasks=data||[];S.loaded=true;banner='';setSync('ok');refreshLists();refresh();
+  S.tasks=data||[];S.loaded=true;if(S.tasks.length)S.noPurCol=!('purchase' in S.tasks[0]);banner='';setSync('ok');refreshLists();refresh();
 }
 function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(()=>{loadTasks();loadCats();loadTeam();loadNotifs()},200)}
 async function loadCats(){
@@ -434,7 +448,7 @@ async function saveTask(t){
   if(row.status!=='done')row.done_at=null;
   let {error}=await supa.from('tasks').upsert(row);
   if(error&&/subtasks/i.test(error.message||'')&&!row.subtasks.length){delete row.subtasks;({error}=await supa.from('tasks').upsert(row))} // DB not updated yet
-  if(error&&/ordered_on|delivery_date|received_on|purchase/.test(error.message||'')){const pur=row.ordered_on||row.delivery_date||row.received_on||row.purchase;['ordered_on','delivery_date','received_on','purchase'].forEach(k=>delete row[k]);({error}=await supa.from('tasks').upsert(row));if(!error&&pur&&!S.purWarned){S.purWarned=true;toast('Saved – to keep order/delivery dates, run the Purchases SQL in Supabase once.',7000)}}
+  if(error&&/ordered_on|delivery_date|received_on|purchase/.test(error.message||'')){const pur=row.ordered_on||row.delivery_date||row.received_on||row.purchase;['ordered_on','delivery_date','received_on','purchase'].forEach(k=>delete row[k]);({error}=await supa.from('tasks').upsert(row));if(!error&&pur){S.noPurCol=true;setTimeout(()=>modal(`<h3>⚠ Saved, but without the item list</h3><p class="ink2">The task was saved, but its items, order and delivery details were not, because the database needs one update.</p>${purDbBanner().replace('<div class="pbanner">','<div class="pbanner" style="margin:0">')}`,{ok:'OK',cancel:null}),400)}}
   if(error)throw error;
   const i=S.tasks.findIndex(x=>x.id===row.id);if(i>=0)S.tasks[i]=row;else S.tasks.push(row);
   refreshLists();
@@ -465,6 +479,7 @@ function sortTasks(a){return a.sort((x,y)=>(x.status==='done')-(y.status==='done
 function render(){
   ['list','owner','due'].forEach(g=>$('#tb-'+g).classList.toggle('on',S.group===g));
   let h=banner?`<div class="banner">${esc(banner)}</div>`:'';
+  if(S.noPurCol&&(S.list==='all'||isPur(S.list))&&S.tasks.some(isPurTask))h+=purDbBanner();
   if(S.lastImport){h+=`<div class="banner ok">Added ${S.lastImport.n} task${S.lastImport.n>1?'s':''} from ${esc(S.lastImport.src)}. <button class="btn sm" data-a="undoImport" style="margin-left:6px">Undo</button> <button class="btn sm" data-a="dismissImport">OK</button></div>`}
   const open=S.tasks.filter(t=>t.status!=='done');const td=today();
   const over=open.filter(t=>t.due_date&&t.due_date<td).length;
@@ -530,7 +545,7 @@ function taskRow(t){
   if(S.group!=='owner')meta.push(t.owner?`<span class="pill own">👤 ${esc(t.owner)}</span>`:`<span class="pill noown">No owner</span>`);
   if(t.owner&&t.status!=='done')meta.push(`<button class="bell" data-a="remind" title="Send a WhatsApp reminder to ${esc(t.owner)}">🔔 Remind</button>`);
   if(t.due_date)meta.push(`<span class="pill ${dc}">${dc==='over'?'Overdue · ':''}${esc(nice(t.due_date))}</span>`);
-  else if(t.status==='doing')meta.push(`<span class="pill doing">In progress</span>`);
+  if(t.status==='doing'&&!isPurTask(t))meta.push(`<span class="pill doing">In progress</span>`);
   if(S.group!=='list'&&S.list==='all')meta.push(`<span class="evtag" style="--dc:${catColor(catName(t))[0]}">● ${esc(catName(t))}</span>`);
   if(t.section&&S.group==='list')meta.push(`<span class="muted">${esc(t.section)}</span>`);
   const pur=isPurTask(t);
@@ -548,7 +563,7 @@ function taskRow(t){
     <div class="tt" data-a="edit">${esc(t.title)}</div>
     <div class="meta" data-a="edit">${meta.join('')}${n?`<button class="subtog" data-a="expand" aria-expanded="${exp}"><span class="chev">▶</span> ${d} of ${n} sub-tasks</button>`:''}</div>
     ${n?`<div class="sbar" data-a="expand"><i style="width:${Math.round(d/n*100)}%"></i></div>`:''}
-    ${pur&&purItems(t).length?`<div class="pitems" data-a="purStep" data-v="buy">🧾 ${purItems(t).map(x=>esc(x.title)+(x.qty?` ×${esc(x.qty)}`:'')).join(' · ')}</div>`:''}
+    ${pur&&purItems(t).length?`<div class="pitems" data-a="purStep" data-v="buy">🧾 ${purItems(t).map(x=>(x.received?'✅ ':'')+esc(x.title)+(x.qty?` ×${esc(x.qty)}`:'')).join(' · ')}</div>`:''}
     ${t.details?`<div class="det" data-a="edit">${esc(t.details)}</div>`:''}
     ${subs}
     ${pur&&!S.selMode?purTrack(t):''}
@@ -795,24 +810,26 @@ async function subEdit(el){
 let PE=null;
 function openPurchase(t,focus){
   const p=purOf(t),o=p.order||{},r=p.receipt||{};
-  PE={t,items:purItems(t).map(x=>({id:x.id||uid('pi'),title:x.title,qty:x.qty||''})),need:t.due_date||'',
+  PE={t,items:purItems(t).map(cpItem),need:t.due_date||'',
     order:{status:t.status==='open'?(o.status==='cancelled'?'cancelled':'none'):'placed',date:o.date||t.ordered_on||'',supplier:o.supplier||'',ref:o.ref||'',delivery:t.delivery_date||''},
     rec:{on:t.status==='done',date:r.date||t.received_on||'',by:r.by||'',notes:r.notes||''},focus};
   // tapping a stage that isn't reached yet = "I want to record this now"
-  if(focus==='ord'&&PE.order.status!=='placed'){PE.order.status='placed';PE.order.date=PE.order.date||today()}
-  if(focus==='rec'&&!PE.rec.on){PE.rec.on=true;PE.rec.date=today();PE.rec.by=PE.rec.by||myName()}
+  if(focus==='ord'&&PE.order.status!=='placed'){PE.order.status='placed';PE.order.date=PE.order.date||today();if(!PE.items.some(x=>x.ordered))PE.items.forEach(x=>x.ordered=true)}
+  // no item list: tapping Received records it straight away; with items, tick the ones that arrived
+  if(focus==='rec'&&!PE.rec.on&&!PE.items.length){PE.rec.on=true;PE.rec.date=today();PE.rec.by=PE.rec.by||myName()}
+  if(focus==='rec'&&!PE.rec.on&&PE.items.length&&PE.order.status!=='placed'){PE.order.status='placed';PE.order.date=PE.order.date||today();if(!PE.items.some(x=>x.ordered))PE.items.forEach(x=>x.ordered=true)}
   drawPurchase();
   setTimeout(()=>{const el=document.getElementById('ps-'+focus);if(el)el.scrollIntoView({block:'start'})},30);
 }
 function purPreview(){
   const st=PE.rec.on?'done':PE.order.status==='placed'?'doing':'open';
   return {...PE.t,status:st,due_date:PE.need,delivery_date:PE.order.delivery,ordered_on:PE.order.date,received_on:PE.rec.date,
-    purchase:{items:PE.items,order:{status:PE.order.status,date:PE.order.date,supplier:PE.order.supplier,ref:PE.order.ref},receipt:PE.rec.on?{date:PE.rec.date,by:PE.rec.by,notes:PE.rec.notes}:null}};
+    purchase:{items:PE.items.map(cpItem),order:{status:PE.order.status,date:PE.order.date,supplier:PE.order.supplier,ref:PE.order.ref},receipt:PE.rec.on?{date:PE.rec.date,by:PE.rec.by,notes:PE.rec.notes}:null}};
 }
 function drawPurchase(){
   const seg=(k,v,opts)=>`<div class="seg">${opts.map(([val,l])=>`<button class="${v===val?'on':''}" data-a="pseg" data-k="${k}" data-v="${val}">${l}</button>`).join('')}</div>`;
   const o=PE.order,r=PE.rec;
-  const body=`${purTrack(purPreview(),false)}
+  const body=`${purDbBanner()}${purTrack(purPreview(),false)}
     <div class="psec ${PE.focus==='buy'?'focus':''}" id="ps-buy"><h3>🛒 To buy</h3>
       <div id="pitems">${PE.items.map((x,i)=>`<div class="pitem" data-pi="${i}"><input type="text" data-pf="title" value="${esc(x.title)}" placeholder="Item"><input type="text" class="q" data-pf="qty" value="${esc(x.qty)}" placeholder="Qty"><button class="btn sm" data-a="piDel" aria-label="Remove">✕</button></div>`).join('')}</div>
       <div class="pitem"><input type="text" data-piadd placeholder="Add an item (e.g. curtain rail)…" enterkeyhint="done"><input type="text" class="q" data-piaddq placeholder="Qty"><button class="btn sm" data-a="piAdd">Add</button></div>
@@ -825,6 +842,7 @@ function drawPurchase(){
         ${o.status==='placed'?`<label class="fl">Expected delivery (optional)<input type="date" data-po="delivery" value="${esc(o.delivery)}"></label>`:''}
         <label class="fl">Supplier / shop (optional)<input type="text" data-po="supplier" value="${esc(o.supplier)}" placeholder="e.g. Amazon, Booker"></label>
         <label class="fl">Order ref / notes (optional)<input type="text" data-po="ref" value="${esc(o.ref)}"></label></div>`:''}
+      ${o.status==='placed'&&PE.items.length?chkList('ordered','Items ordered'):''}
     </div>
     <div class="psec ${PE.focus==='rec'?'focus':''}" id="ps-rec"><h3>✅ Received</h3>
       ${seg('rec',r.on?'yes':'no',[['no','Not yet'],['yes','Received']])}
@@ -832,10 +850,26 @@ function drawPurchase(){
         <label class="fl">Received on<input type="date" data-pr="date" value="${esc(r.date)}"></label>
         <label class="fl">Received by (optional)<input type="text" data-pr="by" list="dl-owners" value="${esc(r.by)}"></label></div>
         <label class="fl">Notes (optional)<input type="text" data-pr="notes" value="${esc(r.notes)}" placeholder="e.g. 1 box damaged, rest OK"></label>`:''}
+      ${PE.items.length&&(r.on||o.status==='placed')?chkList('received',r.on?'Items received':'Tick items as they arrive'):''}
     </div>`;
   const keep=$('#sheet').classList.contains('open')?$('#sheet').scrollTop:null;
   openSheet('🛒 '+esc(PE.t.title),body,`<span class="grow"></span><button class="btn" data-a="closeSheet">Cancel</button><button class="btn primary" data-a="purSave">Save</button>`);
   if(keep!=null)$('#sheet').scrollTop=keep;
+}
+function chkList(k,label){
+  const n=PE.items.filter(x=>x[k]).length;
+  return `<div class="chkhead"><span class="grow">${label} · ${n}/${PE.items.length}</span><button class="btn sm" data-a="pchkAll" data-k="${k}">${n===PE.items.length?'Untick all':'Tick all'}</button></div>`+
+    PE.items.map((x,i)=>`<div class="chk ${x[k]?'on':''}" data-a="pchk" data-k="${k}" data-i="${i}" role="checkbox" aria-checked="${!!x[k]}"><span class="bx">${x[k]?'✓':''}</span><span class="t">${esc(x.title)}</span>${x.qty?`<span class="q">× ${esc(x.qty)}</span>`:''}</div>`).join('');
+}
+// ticking items moves the purchase along: all arrived = Received
+function afterTick(k){
+  if(k==='received'&&PE.items.length){
+    const all=PE.items.every(x=>x.received);
+    if(all&&!PE.rec.on){PE.rec.on=true;PE.rec.date=PE.rec.date||today();PE.rec.by=PE.rec.by||myName();toast('All items arrived – marked as Received',3000)}
+    if(!all&&PE.rec.on)PE.rec.on=false;
+    if(PE.items.some(x=>x.received)&&PE.order.status!=='placed'&&!PE.rec.on){PE.order.status='placed';PE.order.date=PE.order.date||today()}
+  }
+  if(k==='received')PE.items.forEach(x=>{if(x.received)x.ordered=true});
 }
 function piAddFromInput(){
   const i=document.querySelector('[data-piadd]'),q=document.querySelector('[data-piaddq]');const v=(i&&i.value||'').trim();if(!v){i&&i.focus();return}
@@ -850,7 +884,7 @@ async function purSave(){
   if(!PE.rec.on)next.received_on=null;
   const prev={...PE.t};
   const msg=next.status==='done'?'Received ✓':next.status==='doing'?'Ordered 📦':PE.order.status==='cancelled'?'Order cancelled':'Saved';
-  try{await saveTask(next);closeSheet();
+  try{await saveTask(next);closeSheet();if(S.noPurCol)return;
     toast(msg,3500,{label:'Undo',run:async()=>{try{await saveTask(prev);render()}catch(e){writeErr(e)}}})}
   catch(e){writeErr(e)}
 }
@@ -943,8 +977,8 @@ function editTask(t){
 }
 /* simpler form for Purchases: what to buy + item list; order/receipt via the tracker */
 function editPurchase(){
-  if(!E.pitems)E.pitems=purItems(E).map(x=>({id:x.id||uid('pi'),title:x.title,qty:x.qty||''}));
-  const body=`<label class="fl" style="margin-bottom:10px">What are we buying?<textarea data-e="title" rows="2" placeholder="e.g. Curtains for the snug">${esc(E.title)}</textarea></label>
+  if(!E.pitems)E.pitems=purItems(E).map(cpItem);
+  const body=`${purDbBanner()}<label class="fl" style="margin-bottom:10px">What are we buying?<textarea data-e="title" rows="2" placeholder="e.g. Curtains for the snug">${esc(E.title)}</textarea></label>
     <div class="psec" style="margin-bottom:12px"><h3>🛒 Items to buy</h3><div id="epitems"></div></div>
     <div class="fields">
       <label class="fl">Who's buying it?<input type="text" data-e="owner" list="dl-owners" value="${esc(E.owner)}" placeholder="optional"></label>
@@ -990,7 +1024,7 @@ async function saveEdit(){
     const t={...E};delete t.isNew;delete t.pitems;delete t._statusTouched;
     t.title=t.title.trim();t.owner=canonOwner(t.owner);t.list_name=canonList(t.list_name);
     t.purchase={...purOf(E),items};
-    try{await saveTask(t);toast(E.isNew?'Purchase added 🛒':'Saved');closeSheet()}catch(e){writeErr(e)}
+    try{await saveTask(t);if(!S.noPurCol)toast(E.isNew?'Purchase added 🛒':'Saved');closeSheet()}catch(e){writeErr(e)}
     return;
   }
   if(!E.title.trim()){toast('Please type the task first');return}
@@ -1345,7 +1379,7 @@ function shareText(tasks,{by='list',subs=true,heading=''}={}){
       const [d,n]=subCount(t);if(n)bits.push(`${d}/${n} done`);
       if(isPurTask(t)){const o=purOf(t).order||{},r=purOf(t).receipt||{};bits.unshift(t.status==='open'?(o.status==='cancelled'?'❌ order cancelled':'🛒 to buy'):t.status==='doing'?`📦 ordered${o.supplier?' from '+o.supplier:''}${t.delivery_date?`, delivery ${nice(t.delivery_date)}`:''}`:`✅ received${r.by?' by '+r.by:''}`)}
       s+=`${t.status==='done'?'✅':'▫️'} ${t.title}${priN(t)===3?' ⭐⭐⭐':''}${bits.length?` – ${bits.join(' · ')}`:''}\n`;
-      if(isPurTask(t))purItems(t).forEach(x=>s+=`      • ${x.title}${x.qty?' ×'+x.qty:''}\n`);
+      if(isPurTask(t))purItems(t).forEach(x=>s+=`      ${x.received?'✅':x.ordered&&t.status!=='open'?'📦':'•'} ${x.title}${x.qty?' ×'+x.qty:''}\n`);
       else if(subs)subsOf(t).forEach(x=>s+=`      ${x.done?'☑️':'◽'} ${x.title}\n`);
     }
   }
@@ -1475,10 +1509,15 @@ const A={
     try{await saveTask(t)}catch(e){writeErr(e);return}
     openPurchase(S.tasks.find(x=>x.id===t.id)||t,v)},
   purStep:el=>{const t=taskOfEl(el);if(t)openPurchase(t,el.dataset.v)},
-  pseg:el=>{if(el.dataset.k==='order'){PE.order.status=el.dataset.v;if(el.dataset.v!=='none'&&!PE.order.date)PE.order.date=today();if(el.dataset.v!=='placed')PE.rec.on=PE.rec.on&&el.dataset.v!=='cancelled'?PE.rec.on:false}
-    else{PE.rec.on=el.dataset.v==='yes';if(PE.rec.on){PE.rec.date=PE.rec.date||today();PE.rec.by=PE.rec.by||myName()}}
+  pseg:el=>{if(el.dataset.k==='order'){PE.order.status=el.dataset.v;if(el.dataset.v!=='none'&&!PE.order.date)PE.order.date=today();if(el.dataset.v!=='placed')PE.rec.on=PE.rec.on&&el.dataset.v!=='cancelled'?PE.rec.on:false;
+      if(el.dataset.v==='placed'&&!PE.items.some(x=>x.ordered))PE.items.forEach(x=>x.ordered=true)}
+    else{PE.rec.on=el.dataset.v==='yes';if(PE.rec.on){PE.rec.date=PE.rec.date||today();PE.rec.by=PE.rec.by||myName();PE.items.forEach(x=>{x.received=true;x.ordered=true})}
+      else if(PE.items.length&&PE.items.every(x=>x.received))PE.items.forEach(x=>x.received=false)}
     PE.focus=el.dataset.k==='order'?'ord':'rec';drawPurchase()},
   piAdd:()=>piAddFromInput(),
+  pchk:el=>{const k=el.dataset.k,it=PE.items[+el.dataset.i];it[k]=!it[k];afterTick(k);drawPurchase()},
+  pchkAll:el=>{const k=el.dataset.k;const all=PE.items.every(x=>x[k]);PE.items.forEach(x=>x[k]=!all);afterTick(k);drawPurchase()},
+  copyPurSql:async()=>{try{await navigator.clipboard.writeText(PUR_SQL);toast('SQL copied – paste it in Supabase SQL Editor')}catch(_){toast('Select the text and copy it')}},
   piDel:el=>{PE.items.splice(+el.closest('[data-pi]').dataset.pi,1);drawPurchase()},
   purSave:()=>purSave(),
   purOrder:async el=>{const t=taskOfEl(el);
