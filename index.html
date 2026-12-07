@@ -26,7 +26,7 @@ button,input{font:inherit;color:inherit}
 .brand .rule{width:64px;height:3px;background:var(--gold);margin:12px auto 10px;border-radius:2px}
 .brand .nm{font:600 18px Fraunces,Georgia,serif}
 .brand .sub{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin-top:4px}
-.apps{display:grid;grid-template-columns:1fr 1fr;gap:16px;width:100%;max-width:520px}
+.apps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;width:100%;max-width:560px}
 .app{display:flex;flex-direction:column;align-items:center;text-decoration:none;color:var(--ink);background:var(--card);border-radius:20px;padding:20px 12px 16px;box-shadow:0 8px 24px rgba(0,0,0,.22);transition:transform .12s}
 .app:active{transform:scale(.97)}
 .app img{width:84px;height:84px;border-radius:20px;box-shadow:0 4px 12px rgba(0,0,0,.18)}
@@ -77,18 +77,19 @@ input[type=email],input[type=password]{border:1px solid var(--line);background:#
   <div class="apps">
     <a class="app" id="tStock" href="stock.html"><img src="stock-192.png" alt=""><b>Stock</b><span>Drinks orders, stock &amp; sales</span><div class="badge" id="bStock"></div></a>
     <a class="app" id="tTasks" href="tasks.html"><img src="tasks-192.png" alt=""><b>AIs</b><span>Action items &amp; tasks</span><div class="badge" id="bTasks"></div></a>
+    <a class="app" id="tRota" href="rota.html" style="display:none"><img src="rota-192.png" alt=""><b>Rota</b><span>Shifts, clock in &amp; duties</span><div class="badge" id="bRota"></div></a>
   </div>
-  <div id="noAccess" style="display:none;max-width:420px;background:var(--card);border-radius:16px;padding:20px;text-align:center;margin-top:6px"><div style="font-size:34px">🔒</div><b>No apps switched on for you yet</b><p class="ink2 small" style="margin:6px 0 0">Ask an admin to give you access to Stock or AIs.</p></div>
+  <div id="noAccess" style="display:none;max-width:420px;background:var(--card);border-radius:16px;padding:20px;text-align:center;margin-top:6px"><div style="font-size:34px">🔒</div><b>No apps switched on for you yet</b><p class="ink2 small" style="margin:6px 0 0">Ask an admin to give you access to Stock, AIs or Rota.</p></div>
   <div class="foot" id="who"></div>
 </div>
 <div id="welcome"><div class="wbox">
   <img src="icon-192.png" alt="">
   <h2>S&amp;D</h2>
-  <div class="ink2">The Shepherd and Dog – Stock and AIs</div>
+  <div class="ink2">The Shepherd and Dog – Stock, AIs and Rota</div>
   <div id="wbody"></div>
   <button class="skip" data-a="skipInstall">Continue in the browser instead</button>
 </div></div>
-<div id="login"><form id="lform"><h2>The Shepherd and Dog</h2><div class="ink2 small" style="margin-top:-6px">Staff sign in – Stock &amp; AIs</div><input type="email" id="lemail" placeholder="Email" autocomplete="username" required><input type="password" id="lpass" placeholder="Password" autocomplete="current-password" required><button class="btn primary" id="lbtn" type="submit">Sign in</button><div id="lmsg"></div><button type="button" class="btn" id="linstall" data-a="install" style="display:none">📲 Install as an app on this device</button></form></div>
+<div id="login"><form id="lform"><h2>The Shepherd and Dog</h2><div class="ink2 small" style="margin-top:-6px">Staff sign in – Stock, AIs &amp; Rota</div><input type="email" id="lemail" placeholder="Email" autocomplete="username" required><input type="password" id="lpass" placeholder="Password" autocomplete="current-password" required><button class="btn primary" id="lbtn" type="submit">Sign in</button><div id="lmsg"></div><button type="button" class="btn" id="linstall" data-a="install" style="display:none">📲 Install as an app on this device</button></form></div>
 <script>
 const SUPABASE_URL='https://azxjduhdqhothzyypodw.supabase.co';
 const SUPABASE_KEY='sb_publishable_N06ZF3tOxesCmGf907fH4Q_mR9Oc9ms';
@@ -102,7 +103,7 @@ function modal(html,{ok='OK',cancel='Cancel',danger=false}={}){return new Promis
   document.body.appendChild(bg);const f=bg.querySelector('input');if(f)setTimeout(()=>f.focus(),30);
   bg.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b&&e.target!==bg)return;const okd=b&&b.dataset.m==='1';const v={};bg.querySelectorAll('[name]').forEach(i=>v[i.name]=i.value);bg.remove();res(okd?v:null)})})}
 
-let ACC={stock:true,tasks:true};
+let ACC={stock:true,tasks:true,rota:false};
 async function badges(){
   if(ACC.stock)try{const {count,error}=await supa.from('orders').select('id',{count:'exact',head:true}).eq('status','ordered');
     if(!error)document.getElementById('bStock').textContent=count?`${count} order${count>1?'s':''} awaiting delivery`:''}catch(_){}
@@ -112,6 +113,11 @@ async function badges(){
   if(ACC.tasks)try{const {count,error}=await supa.from('notifications').select('id',{count:'exact',head:true}).is('read_at',null);
     if(!error){if(count){const b=document.getElementById('bTasks');b.textContent=(b.textContent?b.textContent+' · ':'')+`🔔 ${count} new`}
       try{if(count&&navigator.setAppBadge)navigator.setAppBadge(count).catch(()=>{});else if(navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{})}catch(_){}}}catch(_){}
+  if(ACC.rota)try{const b=document.getElementById('bRota');
+    const {data:o,error}=await supa.from('rota_time').select('clock_in,breaks').eq('member_id',ACC.id).is('clock_out',null).maybeSingle();
+    if(!error&&o){const brk=(o.breaks||[]).some(x=>!x.end);b.textContent=brk?'☕ On break':'● On shift since '+new Date(o.clock_in).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});b.classList.remove('alert')}
+    else if(!error){const {data:s}=await supa.from('rota_shifts').select('shift_date,start_time').eq('member_id',ACC.id).gte('shift_date',today()).order('shift_date').order('start_time').limit(1);
+      b.textContent=s&&s.length?(s[0].shift_date===today()?'Today ':new Date(s[0].shift_date+'T00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric'})+' ')+String(s[0].start_time).slice(0,5):''}}catch(_){}
   // opening the app clears its pop-ups from the phone's notification shade
   try{if('serviceWorker' in navigator){const reg=await Promise.race([navigator.serviceWorker.ready,new Promise(r=>setTimeout(()=>r(null),3000))]);if(reg&&reg.getNotifications)(await reg.getNotifications()).forEach(x=>x.close())}}catch(_){}
 }
@@ -133,9 +139,11 @@ async function boot(){
     if(!error&&a){ACC=a;
       document.getElementById('tStock').style.display=a.stock?'':'none';
       document.getElementById('tTasks').style.display=a.tasks?'':'none';
-      if(a.stock!==a.tasks)document.querySelector('.apps').style.gridTemplateColumns='minmax(0,260px)';
+      document.getElementById('tRota').style.display=a.rota?'':'none';
+      const nApps=[a.stock,a.tasks,a.rota].filter(Boolean).length;
+      if(nApps===1)document.querySelector('.apps').style.gridTemplateColumns='minmax(0,260px)';
       document.querySelector('.apps').style.justifyContent='center';
-      document.getElementById('noAccess').style.display=a.stock||a.tasks?'none':'block';
+      document.getElementById('noAccess').style.display=nApps?'none':'block';
       document.getElementById('adminBtn').style.display=a.role==='admin'?'':'none';
       if(a.name)document.getElementById('who').textContent='Signed in as '+a.name+' ('+userEmail+')';
     }}catch(_){}

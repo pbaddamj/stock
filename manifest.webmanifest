@@ -4,7 +4,7 @@
   "start_url": "./",
   "scope": "./",
   "id": "./",
-  "description": "The Shepherd and Dog staff apps: Stock (drinks orders & stock) and AIs (action items)",
+  "description": "The Shepherd and Dog staff apps: Stock (drinks orders & stock), AIs (action items) and Rota (shifts, clock in/out, duties)",
   "display": "standalone",
   "related_applications": [{"platform": "webapp", "url": "https://pbaddamj.github.io/stock/manifest.webmanifest"}],
   "background_color": "#24432f",
@@ -16,6 +16,7 @@
   ],
   "shortcuts": [
     {"name": "Stock", "short_name": "Stock", "description": "Drinks orders, stock & sales", "url": "stock.html", "icons": [{"src": "stock-96.png", "sizes": "96x96", "type": "image/png"}]},
-    {"name": "AIs – Action items", "short_name": "AIs", "description": "Scan and track action items", "url": "tasks.html", "icons": [{"src": "tasks-96.png", "sizes": "96x96", "type": "image/png"}]}
+    {"name": "AIs – Action items", "short_name": "AIs", "description": "Scan and track action items", "url": "tasks.html", "icons": [{"src": "tasks-96.png", "sizes": "96x96", "type": "image/png"}]},
+    {"name": "Rota – clock in & shifts", "short_name": "Rota", "description": "Clock in/out, breaks, shifts and duties", "url": "rota.html", "icons": [{"src": "rota-96.png", "sizes": "96x96", "type": "image/png"}]}
   ]
 }

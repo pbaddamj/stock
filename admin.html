@@ -108,8 +108,17 @@ const APPS=[
   {col:'can_stock',name:'Stock',desc:'Drinks orders & stock',features:[
     {col:'can_see_costs',name:'£ Cost prices',desc:'Supplier/cost prices, stock value at cost, profit reports. Off: they can still create orders, count deliveries in and enter daily sales.'}]},
   {col:'can_tasks',name:'AIs',desc:'Action items',features:[]},
+  {col:'can_rota',name:'Rota',desc:'Shifts, clock in/out, breaks, own duties & leave',features:[
+    {col:'rota_edit',name:'Build rota',desc:'Create, copy and publish the weekly (Mon–Sun) rota.'},
+    {col:'rota_duties',name:'Daily duties',desc:'Edit the routine duty list and give duties to people.'},
+    {col:'rota_view_all',name:'See all staff',desc:'See everyone\'s clocked hours and leave, not just their own.'},
+    {col:'rota_approve_hours',name:'Approve hours',desc:'Approve clocked hours (only approved hours are paid).'},
+    {col:'rota_correct_hours',name:'Correct hours',desc:'Change clock-in/out and break times or add missed hours. The original times, who changed them and why are always kept.'},
+    {col:'rota_approve_leave',name:'Approve leave',desc:'Approve or decline holiday requests.'},
+    {col:'rota_reports',name:'Hours reports',desc:'Daily, weekly, monthly and custom hours reports and exports (hours only, no £).'}]},
 ];
 const featKnown=f=>S.team.some(m=>f.col in m);
+const appsKnown=()=>APPS.filter(a=>a.col==='can_stock'||a.col==='can_tasks'||S.team.some(m=>a.col in m)); // Rota appears once setup-rota.sql has run
 const S={me:null,myEmail:'',team:[],logins:null,loginsErr:'',q:''};
 
 async function fn(body){
@@ -135,21 +144,21 @@ const isMe=m=>m.email&&m.email.toLowerCase()===S.myEmail;
 function render(){
   let h=S.loginsErr?`<div class="banner">${esc(S.loginsErr)}</div>`:'';
   h+=`<div class="toolbar"><input type="search" placeholder="Search team…" value="${esc(S.q)}" data-k="q" style="flex:1;min-width:160px"><button class="btn primary" data-a="add">+ Add team member</button></div>
-  <p class="small ink2" style="margin:0 2px 12px">Switch each <b>app</b> on or off for each person, then the <b>features</b> inside it (e.g. £ Cost prices in Stock). Turning an app off turns its features off. Admins always have both apps and can open this page. People need an <b>email and a login</b> to sign in; owners without a login can still receive WhatsApp reminders.</p>`;
+  <p class="small ink2" style="margin:0 2px 12px">Switch each <b>app</b> on or off for each person, then the <b>features</b> inside it (e.g. £ Cost prices in Stock). Turning an app off turns its features off. Admins always have every app and feature and can open this page. <b>Pay</b> (rates, salaries, payouts) is admins-only and set in <b>Rota → £ Pay</b>; it can't be switched on for anyone else. People need an <b>email and a login</b> to sign in; owners without a login can still receive WhatsApp reminders.</p>`;
   const q=S.q.trim().toLowerCase();
   const list=S.team.filter(m=>!q||(m.name+' '+m.email+' '+m.phone).toLowerCase().includes(q)).sort((a,b)=>(b.role==='admin')-(a.role==='admin')||a.name.localeCompare(b.name));
   if(!list.length)h+=`<div class="empty">No team members${q?' match':''}.</div>`;
   for(const m of list){
     const L=loginOf(m);const adm=m.role==='admin';
     const sw=(k,label,dis)=>{const on=adm||(!dis&&m[k]);return `<span class="sw ${on?'on':''} ${adm||dis?'dis':''}" data-a="${adm||dis?'':'toggle'}" data-id="${m.id}" data-k="${k}" role="switch" aria-checked="${on}"><i></i>${label}</span>`};
-    const acc=APPS.map(a=>{const appOn=adm||m[a.col];const fs=a.features.filter(featKnown);
+    const acc=appsKnown().map(a=>{const appOn=adm||m[a.col];const fs=a.features.filter(featKnown);
       return `<div class="appacc ${appOn?'':'off'}">${sw(a.col,a.name)}${fs.length?`<div class="feats">${fs.map(f=>sw(f.col,f.name,!appOn)).join('')}</div>`:''}</div>`}).join('');
     const login=!m.email?`<span class="no">No email – can't sign in</span>`:S.logins===null?`<span class="muted">Login status unknown</span>`:L?`🔑 <b>Has login</b> · last signed in ${ago(L.last_sign_in_at)}`:`<span class="no">No login yet</span> – tap Edit to create one`;
     h+=`<div class="mem"><div class="top"><div class="av">${esc((m.name||'?').slice(0,1).toUpperCase())}</div>
       <div class="grow"><div class="nm">${esc(m.name)}${adm?'<span class="pill admin">ADMIN</span>':''}${isMe(m)?'<span class="pill you">YOU</span>':''}</div>
       <div class="small ink2">${esc(m.email||'no email')}${m.phone?' · '+esc(m.phone):''}</div></div>
       <div style="display:flex;flex-direction:column;gap:4px">${m.email?`<button class="btn sm" data-a="testNotif" data-id="${m.id}" title="Send a test notification">🔔 Test</button>`:''}<button class="btn sm" data-a="edit" data-id="${m.id}">Edit</button></div></div>
-      <div class="apps">${acc}</div>${adm?'<div class="small muted" style="margin-top:6px">Admins have every app and feature</div>':''}
+      <div class="apps">${acc}</div>${adm?'<div class="small muted" style="margin-top:6px">Admins have every app and feature, including Rota pay</div>':''}
       <div class="login">${login}</div></div>`;
   }
   $('#view').innerHTML=h;
@@ -171,6 +180,7 @@ async function toggle(el){
 let E=null;
 function openEdit(m){
   E=m?{...m}:{id:uid('m'),name:'',email:'',phone:'',callmebot_key:'',role:'staff',can_stock:false,can_tasks:true,can_see_costs:false,isNew:true};
+  if(E.isNew&&S.team.some(x=>'can_rota' in x))APPS.forEach(a=>{if(!(a.col in E))E[a.col]=a.col==='can_rota';a.features.forEach(f=>{if(!(f.col in E))E[f.col]=false})});
   E.makeLogin=E.isNew;E.pass=genPass();
   drawEdit();
 }
@@ -198,8 +208,8 @@ function drawEdit(){
       </div>
       <div class="sec"><h3>Role</h3>
         <div class="seg">${[['staff','Staff'],['admin','Admin']].map(([v,l])=>`<button class="${E.role===v?'on':''}" data-a="eRole" data-v="${v}" ${me?'disabled':''}>${l}</button>`).join('')}</div>
-        <p class="small muted" style="margin:8px 0 0">${me?'You can\'t change your own role.':'Admins can use both apps and manage the team, access and logins.'}</p></div>
-      <div class="sec"><h3>Apps &amp; features</h3>${E.role==='admin'?'<p class="small muted" style="margin:0 0 8px">Admins have every app and feature.</p>':''}<div class="apps" style="margin:0">${APPS.map(a=>{const appOn=E.role==='admin'||E[a.col];const fs=a.features.filter(featKnown);
+        <p class="small muted" style="margin:8px 0 0">${me?'You can\'t change your own role.':'Admins can use every app, see Rota pay, and manage the team, access and logins. A manager is Staff with the features they need switched on.'}</p></div>
+      <div class="sec"><h3>Apps &amp; features</h3>${E.role==='admin'?'<p class="small muted" style="margin:0 0 8px">Admins have every app and feature.</p>':''}<div class="apps" style="margin:0">${appsKnown().map(a=>{const appOn=E.role==='admin'||E[a.col];const fs=a.features.filter(featKnown);
         return `<div class="appacc ${appOn?'':'off'}">${sw(a.col,a.name+' – '+a.desc)}${fs.length?`<div class="feats">${fs.map(f=>sw(f.col,f.name,!appOn)).join('')}</div>${fs.map(f=>`<p class="fnote">${esc(f.name)}: ${esc(f.desc)}</p>`).join('')}`:''}</div>`}).join('')}</div></div>
       <div class="sec"><h3>Login</h3>${login}</div>
       ${E.isNew||me?'':`<div class="sec"><h3>Remove</h3><button class="btn danger" data-a="delMember">Remove ${esc(E.name)} from the team</button><p class="small muted" style="margin:8px 0 0">Their tasks stay. Their login is removed too, so they can no longer sign in.</p></div>`}
@@ -229,6 +239,7 @@ async function save(){
   const old=S.team.find(x=>x.id===E.id);
   if(old&&old.role==='admin'&&E.role!=='admin'&&admins().length<2){toast('There must be at least one admin');return}
   const row={id:E.id,name,email,phone,callmebot_key:String(E.callmebot_key||'').replace(/\s/g,''),role:E.role,can_stock:!!E.can_stock,can_tasks:!!E.can_tasks,updated_at:new Date().toISOString()};
+  appsKnown().forEach(a=>row[a.col]=!!E[a.col]);
   APPS.forEach(a=>a.features.filter(featKnown).forEach(f=>row[f.col]=!!(E[a.col]&&E[f.col])));
   const btn=document.querySelector('[data-a=save]');btn.disabled=true;btn.textContent='Saving…';
   // login email follows the team email
