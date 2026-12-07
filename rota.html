@@ -59,6 +59,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 .pill.noted{background:#ecebe6;color:#555}
 .pill.flag{background:var(--redSoft);color:var(--red)}
 .pill.info{background:#ecebe6;color:#555}
+.pill.test{background:#efe3fb;color:#6b2fa3}
+.testbar{background:#efe3fb;border:1px solid #d9c2f0;color:#4d1f7a;border-radius:var(--r);padding:10px 12px;margin:12px 0 0;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.hbtn.teston{background:#efe3fb;color:#4d1f7a}
 .empty{text-align:center;padding:40px 10px;color:var(--ink2)}
 .cat{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 2px 6px;font-weight:700}
 .banner{background:var(--amberSoft);border:1px solid #efd7a8;color:#6d4a10;border-radius:var(--r);padding:10px 12px;margin:12px 0;font-size:14px}
@@ -160,6 +163,7 @@ table.t tfoot td{background:#f7f4ec;font-weight:700}
   <div class="bar">
     <a class="hbtn" href="./" title="S&amp;D home" aria-label="S&amp;D home" style="font-size:16px;padding:6px 10px">⌂</a>
     <h1>The Shepherd and Dog<small>Rota · hours · duties</small></h1>
+    <button class="hbtn" id="testBtn" data-a="testMode" style="display:none" title="Test mode">🧪 Test</button>
     <button class="hbtn" data-a="account" aria-label="Account and sign out" style="padding:8px 10px">👤</button>
   </div>
   <div class="tabs" id="tabs"></div>
@@ -276,7 +280,7 @@ async function loadBase(){
   const [team,set]=await Promise.all([supa.from('team_members').select('*').order('name'),supa.from('rota_settings').select('*').eq('id',1).maybeSingle()]);
   S.team=team.data||[];S.settings=set.data||{areas:['Bar','Kitchen','Floor'],radius_m:150};
 }
-let rtTimer=null;function softRefresh(){clearTimeout(rtTimer);rtTimer=setTimeout(()=>{if(!$('#sheet').classList.contains('open')&&!document.querySelector('.modalbg'))render()},400)}
+let rtTimer=null;function softRefresh(){clearTimeout(rtTimer);rtTimer=setTimeout(async()=>{if(!$('#sheet').classList.contains('open')&&!document.querySelector('.modalbg')){await loadBase();render()}},400)}
 
 /* ============ tabs ============ */
 function tabsList(){return [['today','Today'],['rota','Rota'],['hours','Hours'],['leave','Leave'],['duties','Duties'],...(S.P.reports?[['reports','Reports']]:[]),...(S.P.pay?[['pay','£ Pay']]:[])]}
@@ -290,7 +294,9 @@ async function render(){
   if(!tabsList().some(([t])=>t===S.tab))S.tab='today';
   drawTabs();clearInterval(S.tick);S.tick=null;
   const v={today:vToday,rota:vRota,hours:vHours,leave:vLeave,duties:vDuties,reports:vReports,pay:vPay}[S.tab];
+  const tb=$('#testBtn');tb.style.display=S.P.pay?'':'none';tb.classList.toggle('teston',!!S.settings.test_mode);tb.textContent=S.settings.test_mode?'🧪 Test ON':'🧪 Test';
   try{await v()}catch(e){console.error(e);$('#view').innerHTML=`<div class="banner">Could not load: ${esc(niceErr(e))}</div>`}
+  if(S.settings.test_mode)$('#view').insertAdjacentHTML('afterbegin',`<div class="testbar"><b>🧪 Test mode is ON</b><span style="flex:1 1 220px">Everything done now is marked TEST and can be wiped in one go.</span>${S.P.pay?'<button class="btn sm" data-a="testMode">Test mode…</button>':''}</div>`);
 }
 
 /* ============ TODAY: clock in / break / clock out ============ */
@@ -325,11 +331,14 @@ function clockHTML(todays){
   if(!e)return `<div class="st off">Not clocked in</div><div class="tick" style="color:var(--muted)">0:00:00</div><div class="sub">${shiftTxt}</div>
     <div class="bigs"><button class="big in" data-a="clockIn">▶ Clock in</button></div>`;
   const br=onBreak(e);
-  return `<div class="st ${br?'brk':'on'}">${br?'☕ On break':'● On shift'}</div>
+  const undo=e.is_test||Date.now()-Date.parse(e.clock_in)<5*6e4;
+  if(undo&&!e.is_test){clearTimeout(S.undoT);S.undoT=setTimeout(()=>{if(S.tab==='today'&&!document.querySelector('.modalbg'))render()},5*6e4-(Date.now()-Date.parse(e.clock_in))+500)}
+  return `<div class="st ${br?'brk':'on'}">${br?'☕ On break':'● On shift'}${TP(e)}</div>
     <div class="tick ${br?'brk':''}" id="tick">${clockFmt(br?curBreakMs(e):workMs(e))}</div>
     <div class="sub" id="tsub">${tickSub(e)}</div>
     <div class="bigs">${br?`<button class="big res" data-a="brkEnd">▶ Resume</button>`:`<button class="big brk" data-a="brkStart">☕ Break</button>`}
     <button class="big out" data-a="clockOut">■ Clock out</button></div>
+    ${undo?`<p class="small" style="margin:12px 0 0"><a href="#" data-a="undoIn">↩ Undo clock-in</a> <span class="muted">${e.is_test?'(test)':'– clocked in by mistake? Available for 5 minutes'}</span></p>`:''}
     ${'Notification' in window&&Notification.permission!=='granted'?`<p class="small muted" style="margin:12px 0 0"><a href="#" data-a="notifOn">Show a Break button in my phone's notifications</a></p>`:''}`;
 }
 const curBreakMs=e=>{const b=(e.breaks||[]).find(x=>!x.end);return b?Date.now()-Date.parse(b.start):0};
@@ -416,7 +425,7 @@ async function vRota(){
       h+=`<tr class="${isMine(m.id)?'me':''}"><td class="nm">${esc(m.name)}</td>${days.map(d=>{
         const ss=mine.filter(s=>s.shift_date===d);const ll=leave.filter(l=>l.member_id===m.id&&l.start_date<=d&&l.end_date>=d);
         return `<td class="c ${ed?'ed':''}" ${ed?`data-a="cell" data-m="${m.id}" data-d="${d}"`:''}>${ll.map(l=>`<span class="lv ${l.kind==='leave'?(l.status==='approved'?'leave':'pending'):'unavailable'}">${l.kind==='leave'?(l.status==='approved'?'🌴 Leave':'⏳ Leave asked'):'⛔ Unavailable'}${l.from_time?' '+hhmm(l.from_time)+'–'+hhmm(l.to_time):''}</span>`).join('')}
-          ${ss.map(s=>`<span class="sh" data-a="${ed?'shift':''}" data-id="${s.id}">${hhmm(s.start_time)}–${hhmm(s.end_time)}<small>${esc(s.area||'')}${s.note?' · '+esc(s.note):''}</small></span>`).join('')}${ed&&!ss.length?'<span class="add">+</span>':''}</td>`}).join('')}
+          ${ss.map(s=>`<span class="sh" data-a="${ed?'shift':''}" data-id="${s.id}">${hhmm(s.start_time)}–${hhmm(s.end_time)}${s.is_test?' 🧪':''}<small>${esc(s.area||'')}${s.note?' · '+esc(s.note):''}</small></span>`).join('')}${ed&&!ss.length?'<span class="add">+</span>':''}</td>`}).join('')}
         <td class="tot">${hfmt(mins/60)}${S.P.pay?`<br><span class="small ink2">${p?money(c)+(p.pay_mode==='salary'?' <span title="weekly share of salary">(sal.)</span>':''):'no pay set'}</span>`:''}</td></tr>`;
     }
     h+=`</tbody><tfoot><tr><td class="nm">Total</td>${days.map(d=>`<td class="tot">${hfmt(sum(shifts.filter(s=>s.shift_date===d),shiftMins)/60)} h</td>`).join('')}<td class="tot">${hfmt(sum(shifts,shiftMins)/60)} h${S.P.pay?`<br>${money(cost)}`:''}</td></tr></tfoot></table></div>`;
@@ -501,12 +510,14 @@ async function vHours(){
     const plan=S.hoursCache.shifts.filter(s=>s.member_id===e.member_id&&s.shift_date===e.work_date);
     h+=`<div class="ent tap" data-a="entry" data-id="${e.id}">
       <span>${S.P.approve&&e.status==='done'?`<input type="checkbox" class="sel" value="${e.id}" ${e.flags&&e.flags.length?'':'data-clean="1"'} onclick="event.stopPropagation()">`:''}</span>
-      <span><span class="nm">${esc(tm2name(e.member_id))}</span> <span class="pill ${e.status}">${e.status==='open'?(onBreak(e)?'On break':'On shift'):e.status==='done'?'To approve':'✓ Approved'}</span>${e.edited_at?' <span class="pill info">Corrected</span>':''}${flagPills(e)}<br>
+      <span><span class="nm">${esc(tm2name(e.member_id))}</span>${TP(e)} <span class="pill ${e.status}">${e.status==='open'?(onBreak(e)?'On break':'On shift'):e.status==='done'?'To approve':'✓ Approved'}</span>${e.edited_at?' <span class="pill info">Corrected</span>':''}${flagPills(e)}<br>
       <span class="small ink2">${tm(e.clock_in)} – ${e.clock_out?tm(e.clock_out):'now'}${breakMs(e)?' · break '+hm(breakMs(e)):''}${plan.length?' · rota '+plan.map(s=>hhmm(s.start_time)+'–'+hhmm(s.end_time)).join(', '):''}</span></span>
       <span class="hrs">${hm(workMs(e))}</span></div>`;
   }
   $('#view').innerHTML=h;
 }
+const TP=x=>x&&x.is_test?' <span class="pill test">🧪 TEST</span>':'';
+const live=x=>S.settings.test_mode||!x.is_test;   // reports & pay leave test data out once test mode is off
 const FLAG_SHORT={away_in:'Away (in)',away_out:'Away (out)',no_location:'No location',no_shift:'Not on rota',manual:'Added by manager',long:'14h+'};
 function flagPills(e){return (e.flags||[]).map(f=>f==='manual'?` <span class="pill info" title="${esc(FLAG[f])}">✎ ${FLAG_SHORT[f]}</span>`
   :` <span class="pill flag" title="${esc(FLAG[f]||f)}">⚠ ${esc(FLAG_SHORT[f]||f)}</span>`).join('')}
@@ -531,7 +542,7 @@ function drawEntry(){
   $('#sheet').innerHTML=`<div class="shead"><div class="bar"><button class="hbtn" data-a="closeSheet">← Back</button><h2>${E.isNew?'Add missing hours':esc(tm2name(E.member_id))+' · '+niceShort(E.work_date)}</h2></div></div>
   <div class="sbody">
     ${E.isNew?`<label class="fl" style="margin-bottom:10px">Team member<select data-e="member_id"><option value="">Choose…</option>${rotaPeople().map(m=>`<option value="${m.id}" ${E.member_id===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>`:
-      `<p style="margin:0 0 10px"><span class="pill ${E.status}">${E.status==='open'?'On shift':E.status==='done'?'Waiting for approval':'✓ Approved by '+esc(E.approved_by)}</span>${flagPills(E)}</p>
+      `<p style="margin:0 0 10px">${TP(E)} <span class="pill ${E.status}">${E.status==='open'?'On shift':E.status==='done'?'Waiting for approval':'✓ Approved by '+esc(E.approved_by)}</span>${flagPills(E)}</p>
        ${(E.flags||[]).length?`<div class="banner" style="margin-top:0">${E.flags.map(f=>'⚠ '+esc(FLAG[f]||f)+(f==='away_in'&&E.in_dist!=null?` – ${dist(E.in_dist)} away`:f==='away_out'&&E.out_dist!=null?` – ${dist(E.out_dist)} away`:'')).join('<br>')}</div>`:''}
        ${plan.length?`<p class="small ink2">On the rota: ${plan.map(s=>hhmm(s.start_time)+'–'+hhmm(s.end_time)+' '+esc(s.area||'')).join(', ')}</p>`:''}`}
     <div class="fields"><label class="fl">Clock in<input type="datetime-local" data-e="clock_in" value="${dtLocal(E.clock_in)}" ${ro()}></label><label class="fl">Clock out<input type="datetime-local" data-e="clock_out" value="${dtLocal(E.clock_out)}" ${ro()}></label></div>
@@ -545,7 +556,7 @@ function drawEntry(){
       ${E.log.map(l=>`<div class="log"><b>${esc(l.by_name)}</b> ${({correct:'corrected the times',add:'added these hours',approve:'approved',unapprove:'took back approval',delete:'removed'})[l.action]||l.action} · ${new Date(l.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}${l.reason?`<br><i>“${esc(l.reason)}”</i>`:''}${l.before&&l.after?`<br><span class="small ink2">${tm(l.before.in)}–${tm(l.before.out)} → ${tm(l.after.in)}–${tm(l.after.out)}</span>`:''}</div>`).join('')}`:''}
   </div>
   <div class="sfoot"><div class="bar">
-    ${!E.isNew&&c?'<button class="btn danger" data-a="delEntry">Remove</button><span class="grow"></span>':''}
+    ${!E.isNew&&(c||(E.is_test&&isMine(E.member_id)))?`<button class="btn danger" data-a="delEntry">${E.is_test?'🗑 Delete test entry':'Remove'}</button><span class="grow"></span>`:''}
     ${!E.isNew&&S.P.approve&&E.status==='done'?'<button class="btn" data-a="approveOne">✓ Approve</button>':''}
     ${!E.isNew&&S.P.approve&&E.status==='approved'?'<button class="btn" data-a="unapproveOne">Take back approval</button>':''}
     ${c?`<button class="btn primary" data-a="saveEntry">${E.isNew?'Add hours':'Save correction'}</button>`:'<button class="btn" data-a="closeSheet">Close</button>'}
@@ -584,7 +595,7 @@ function leaveRow(l,decide){
   const st={pending:'⏳ Waiting',approved:'✓ Approved',declined:'Declined',noted:'Noted'}[l.status];
   const n=daysBetween(l.start_date,l.end_date)+1;
   const canDel=S.P.leave||(isMine(l.member_id)&&(l.status==='pending'||l.status==='noted'||l.start_date>today()));
-  return `<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="grow"><b>${esc(tm2name(l.member_id))}</b> · ${l.kind==='leave'?'🌴 Leave':'⛔ Unavailable'} <span class="pill ${l.status}">${st}</span><br>
+  return `<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="grow"><b>${esc(tm2name(l.member_id))}</b> · ${l.kind==='leave'?'🌴 Leave':'⛔ Unavailable'} <span class="pill ${l.status}">${st}</span>${TP(l)}<br>
     <span class="small ink2">${l.start_date===l.end_date?niceShort(l.start_date):niceShort(l.start_date)+' – '+niceShort(l.end_date)+` (${n} days)`}${l.from_time?` · ${hhmm(l.from_time)}–${hhmm(l.to_time)}`:''}${l.note?' · '+esc(l.note):''}${l.decided_by?` · ${esc(l.decided_by)}`:''}</span></span>
     ${decide?`<button class="btn sm" data-a="decide" data-id="${l.id}" data-s="declined">Decline</button><button class="btn sm primary" data-a="decide" data-id="${l.id}" data-s="approved">Approve</button>`:''}
     ${!decide&&S.P.leave&&l.kind==='leave'&&l.status!=='pending'?`<button class="btn sm" data-a="decide" data-id="${l.id}" data-s="${l.status==='approved'?'declined':'approved'}">${l.status==='approved'?'Decline':'Approve'}</button>`:''}
@@ -610,7 +621,7 @@ async function addLeave(kind){
 function dutyRow(d){
   const can=S.P.duties||isMine(d.member_id)||!d.member_id;
   return `<div class="duty ${d.done?'done':''}"><span class="tk ${can?'':'dis'}" data-a="${can?'tick':''}" data-id="${d.id}" role="checkbox" aria-checked="${d.done}">${d.done?'✓':''}</span>
-    <span class="grow"><span class="dt">${esc(d.title)}</span>${d.area?` <span class="pill info">${esc(d.area)}</span>`:''}${d.note?`<br><span class="small ink2">📝 ${esc(d.note)}</span>`:''}${d.done?`<br><span class="small muted">Done${d.done_by?' by '+esc(d.done_by):''} ${tm(d.done_at)}</span>`:''}</span>
+    <span class="grow"><span class="dt">${esc(d.title)}</span>${TP(d)}${d.area?` <span class="pill info">${esc(d.area)}</span>`:''}${d.note?`<br><span class="small ink2">📝 ${esc(d.note)}</span>`:''}${d.done?`<br><span class="small muted">Done${d.done_by?' by '+esc(d.done_by):''} ${tm(d.done_at)}</span>`:''}</span>
     ${S.tab==='duties'?(S.P.duties?`<select data-a="assign" data-id="${d.id}"><option value="">Nobody</option>${rotaPeople().map(m=>`<option value="${m.id}" ${d.member_id===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select>`:`<span class="small ink2">${d.member_id?esc(tm2name(d.member_id)):'Anyone'}</span>`):''}
     <button class="btn sm" data-a="dutyMore" data-id="${d.id}" title="Note / raise as action item">⋯</button></div>`;
 }
@@ -694,7 +705,7 @@ async function vReports(){
   const R=S.rep,[a,b]=repRange();
   const [en,sh]=await Promise.all([supa.from('rota_time').select('*').gte('work_date',a).lte('work_date',b).order('clock_in'),supa.from('rota_shifts').select('*').gte('shift_date',a).lte('shift_date',b)]);
   if(en.error)throw en.error;
-  const ents=en.data||[],shifts=sh.data||[];
+  const ents=(en.data||[]).filter(live),shifts=(sh.data||[]).filter(live);
   const ids=[...new Set([...ents.map(e=>e.member_id),...shifts.map(s=>s.member_id)])];
   const rows=ids.map(id=>{const es=ents.filter(e=>e.member_id===id),ss=shifts.filter(s=>s.member_id===id);
     return {id,name:tm2name(id),planned:sum(ss,shiftMins)/60,shifts:es.length,worked:hrs(sum(es,e=>workMs(e))),approved:hrs(sum(es.filter(e=>e.status==='approved'),e=>workMs(e))),breaks:hrs(sum(es,e=>breakMs(e))),flags:es.filter(e=>(e.flags||[]).length).length}}).sort((x,y)=>x.name.localeCompare(y.name));
@@ -748,11 +759,11 @@ async function vPay(){
   const people=rotaPeople().filter(m=>m.can_rota||payBy[m.id]);
   const periods=people.map(m=>({m,p:payBy[m.id],range:payPeriod(payBy[m.id],S.payDate,S.payOffset)}));
   const lo=periods.reduce((x,r)=>r.range[0]<x?r.range[0]:x,'9999'),hi=periods.reduce((x,r)=>r.range[1]>x?r.range[1]:x,'0000');
-  const ents=people.length?((await supa.from('rota_time').select('*').gte('work_date',lo).lte('work_date',hi)).data||[]):[];
+  const ents=people.length?((await supa.from('rota_time').select('*').gte('work_date',lo).lte('work_date',hi)).data||[]).filter(live):[];
   const rows=periods.map(({m,p,range})=>{const es=ents.filter(e=>e.member_id===m.id&&e.work_date>=range[0]&&e.work_date<=range[1]);
     const appr=hrs(sum(es.filter(e=>e.status==='approved'),e=>workMs(e))),unappr=hrs(sum(es.filter(e=>e.status!=='approved'),e=>workMs(e)));
     const gross=!p?0:p.pay_mode==='salary'?salaryPer(p):appr*Number(p.hourly_rate);
-    const done=(paid.data||[]).find(x=>x.member_id===m.id&&x.period_start===range[0]);
+    const done=(paid.data||[]).filter(live).find(x=>x.member_id===m.id&&x.period_start===range[0]);
     return {m,p,range,appr,unappr,gross,done}});
   S.payCache=rows;
   let h=`<div class="banner" style="background:#f1eee6;border-color:var(--line);color:var(--ink2)">🔒 Only admins can see this tab. Managers never receive pay rates, salaries or payouts – the database blocks it.</div>
@@ -798,11 +809,33 @@ function payCsv(){
     ...rows.map(r=>[r.m.name,r.p?r.p.pay_mode:'',r.p?r.p.pay_period:'',r.p?(r.p.pay_mode==='salary'?r.p.annual_salary:r.p.hourly_rate):'',r.range[0],r.range[1],hfmt(r.appr),hfmt(r.unappr),r.p?r.gross.toFixed(2):'',r.done?Number(r.done.gross).toFixed(2):''])]));
 }
 
+/* ============ TEST MODE (admins) ============ */
+async function testMode(){
+  const on=!!S.settings.test_mode;
+  const cnt=async t=>{const {count}=await supa.from(t).select('*',{count:'exact',head:true}).eq('is_test',true);return count||0};
+  let c={};try{const [a,b,l,d]=await Promise.all(['rota_time','rota_shifts','rota_leave','rota_duties'].map(cnt));c={a,b,l,d}}catch(_){}
+  const total=(c.a||0)+(c.b||0)+(c.l||0)+(c.d||0);
+  const r=await modal(`<h3>🧪 Test mode</h3>
+    <p class="ink2">While test mode is <b>ON</b>, everything anyone does in Rota (clock-ins, breaks, shifts, leave, duties, payouts) is marked <span class="pill test">🧪 TEST</span>.
+    Test clock-ins can be undone or deleted at any time. When you're finished, clear the test data and turn test mode off.</p>
+    <p class="small ink2">Test data now: <b>${c.a||0}</b> clock-ins · <b>${c.b||0}</b> shifts · <b>${c.l||0}</b> leave · <b>${c.d||0}</b> duties</p>
+    <p class="small muted">Turn it off before staff start using Rota for real – anything done while it's on gets deleted by “Clear test data”. Reports and pay ignore test data once it's off.</p>`,
+    {buttons:[['0','Close',''],...(total?[['clear','🗑 Clear test data','danger']]:[]),['toggle',on?'Turn test mode OFF':'Turn test mode ON','primary']]});
+  if(!r)return;
+  if(r.btn==='clear'){if(!await modal(`<h3>Delete all test data?</h3><p class="ink2">Deletes ${total} test records. Real records are not touched.</p>`,{ok:'Delete test data',danger:true}))return;
+    const x=await rpc('rota_clear_test');S.open=null;closeShiftNotif();toast(`Cleared: ${x.clock_ins} clock-ins, ${x.shifts} shifts, ${x.leave} leave, ${x.duties} duties`,5000)}
+  if(r.btn==='toggle'){await rpc('rota_set_test_mode',{p_on:!on});toast(on?'Test mode OFF – everything is real from now on':'🧪 Test mode ON',4000)}
+  await loadBase();render();
+}
+
 /* ============ actions ============ */
 const A={
   tab:el=>{S.tab=el.dataset.t;history.replaceState(null,'','?tab='+S.tab);window.scrollTo(0,0);render()},
   clockIn:el=>clockIn(el),clockOut:()=>clockOut(),brkStart:()=>doBreak('start'),brkEnd:()=>doBreak('end'),
   notifOn:()=>askNotif(),setLoc:()=>setLoc(),
+  undoIn:async()=>{if(!await modal(`<h3>Undo clock-in?</h3><p class="ink2">Removes this clock-in as if it never happened.</p>`,{ok:'Undo clock-in',danger:true}))return;
+    try{await rpc('rota_undo_clock_in');S.open=null;closeShiftNotif();toast('Clock-in removed')}catch(_){}render()},
+  testMode:()=>testMode(),
   wk:el=>{const n=+el.dataset.n;S.week=n?addDays(S.week,n):monday(today());render()},
   cell:(el,ev)=>{if(ev.target.closest('.sh'))return;shiftModal(null,el.dataset.m,el.dataset.d)},
   shift:(el,ev)=>{ev.stopPropagation();const s=S.rotaCache.shifts.find(x=>x.id===el.dataset.id);if(s)shiftModal(s)},
@@ -817,7 +850,8 @@ const A={
   delBrk:el=>{E.breaks.splice(+el.dataset.i,1);drawEntry()},
   approveOne:async()=>{await rpc('rota_approve',{p_ids:[E.id],p_on:true});toast('Approved');closeSheet()},
   unapproveOne:async()=>{await rpc('rota_approve',{p_ids:[E.id],p_on:false});toast('Approval taken back');closeSheet()},
-  delEntry:async()=>{const v=await modal(`<h3>Remove these hours?</h3><p class="ink2">Only for a clock-in made by mistake. A record is kept.</p><label class="fl">Reason<input type="text" name="r"></label>`,{ok:'Remove',danger:true});
+  delEntry:async()=>{if(E.is_test){if(!await modal('<h3>Delete this test entry?</h3>',{ok:'Delete',danger:true}))return;await rpc('rota_delete_entry',{p_id:E.id,p_reason:'test'});toast('Deleted');closeSheet();return}
+    const v=await modal(`<h3>Remove these hours?</h3><p class="ink2">Only for a clock-in made by mistake. A record is kept.</p><label class="fl">Reason<input type="text" name="r"></label>`,{ok:'Remove',danger:true});
     if(!v)return;if(!v.r.trim()){toast('Please give a reason');return}await rpc('rota_delete_entry',{p_id:E.id,p_reason:v.r.trim()});toast('Removed');closeSheet()},
   addLeave:el=>addLeave(el.dataset.k),
   leavePast:el=>{S.leavePast=el.checked;render()},
