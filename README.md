@@ -56,6 +56,11 @@ All apps share one Supabase database (items, orders, stock, usage, tasks, task_c
 4. **Pay** – Rota → £ Pay → *Pay settings* for each person: hourly rate or annual salary, paid weekly, fortnightly or monthly.
    Pay is admins-only and has no switch: managers never receive rates, salaries, wage cost or payouts (blocked by the database).
 
+Testing: an admin taps **🧪 Test** at the top of Rota to turn test mode on. Everything done while it's on (clock-ins,
+breaks, shifts, leave, duties, payouts) is marked 🧪 TEST, test clock-ins can be undone or deleted any time, and
+**Clear test data** removes all of it. Turn test mode off before using Rota for real. (Needs setup-rota.sql run again.)
+Outside test mode, staff can **Undo clock-in** for 5 minutes after an accidental tap.
+
 How Rota works:
 - Staff clock in/out on their own phone. Breaks are unpaid and taken off. Clock times are set by the server, never typed by staff.
 - On Android, a notification with a ☕ Break / ▶ Resume button stays while on shift (staff turn it on from the Today screen).

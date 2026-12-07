@@ -403,14 +403,40 @@ create or replace function public.rota_delete_entry(p_id text, p_reason text) re
   language plpgsql security definer set search_path = public as $$
 declare me public.team_members; old public.rota_time;
 begin
-  if not public.rota_can('correct') then raise exception 'You do not have permission to correct hours'; end if;
-  if coalesce(trim(p_reason), '') = '' then raise exception 'Please give a reason'; end if;
   select * into me from public.my_member();
   select * into old from public.rota_time where id = p_id;
   if old.id is null then return; end if;
+  if old.is_test then
+    -- test entries: anyone who can correct hours, or the person themselves, can delete them; no history kept
+    if not (public.rota_can('correct') or (public.rota_can() and old.member_id = me.id)) then raise exception 'You do not have permission to remove this'; end if;
+    delete from public.rota_time_log where entry_id = p_id;
+    delete from public.rota_time where id = p_id;
+    return;
+  end if;
+  if not public.rota_can('correct') then raise exception 'You do not have permission to correct hours'; end if;
+  if coalesce(trim(p_reason), '') = '' then raise exception 'Please give a reason'; end if;
   insert into public.rota_time_log (entry_id, member_id, by_name, action, reason, before)
     values (old.id, old.member_id, me.name, 'delete', p_reason, to_jsonb(old));
   delete from public.rota_time where id = p_id;
+end $$;
+
+-- staff: undo a clock-in made by mistake (within 5 minutes, or any time for a test clock-in)
+create or replace function public.rota_undo_clock_in() returns void
+  language plpgsql security definer set search_path = public as $$
+declare me public.team_members; r public.rota_time;
+begin
+  if not public.rota_can() then raise exception 'No access to Rota'; end if;
+  select * into me from public.my_member();
+  select * into r from public.rota_time where member_id = me.id and clock_out is null;
+  if r.id is null then raise exception 'You are not clocked in'; end if;
+  if not r.is_test and now() - r.clock_in > interval '5 minutes' then
+    raise exception 'It is more than 5 minutes since you clocked in – clock out instead, or ask a manager to correct it';
+  end if;
+  if not r.is_test then
+    insert into public.rota_time_log (entry_id, member_id, by_name, action, reason, before)
+      values (r.id, r.member_id, me.name, 'delete', 'Clock-in undone by staff member', to_jsonb(r));
+  end if;
+  delete from public.rota_time where id = r.id;
 end $$;
 
 create or replace function public.rota_approve(p_ids text[], p_on boolean default true) returns int
@@ -506,6 +532,50 @@ grant execute on function public.rota_clock_in(double precision, double precisio
   public.rota_delete_entry(text, text), public.rota_approve(text[], boolean), public.rota_decide_leave(text, text),
   public.rota_set_location(double precision, double precision, int), public.rota_set_areas(text[]),
   public.rota_make_duties(date), public.rota_tick_duty(text, boolean, text) to authenticated;
+
+create or replace function public.rota_mark_test() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  new.is_test := coalesce(new.is_test, false) or coalesce((select test_mode from public.rota_settings where id = 1), false);
+  return new;
+end $$;
+-- 5b. Test mode ---------------------------------------------------------------------------
+-- While an admin has test mode ON, everything new in Rota (clock-ins, shifts, leave, duties,
+-- payouts) is marked as test. "Clear test data" deletes all of it in one go.
+alter table public.rota_settings add column if not exists test_mode boolean not null default false;
+do $$
+declare t text;
+begin
+  foreach t in array array['rota_shifts','rota_time','rota_time_log','rota_leave','rota_duties','rota_payouts'] loop
+    execute format('alter table public.%I add column if not exists is_test boolean not null default false', t);
+    execute format('drop trigger if exists rota_mark_test on public.%I', t);
+    execute format('create trigger rota_mark_test before insert on public.%I for each row execute function public.rota_mark_test()', t);
+  end loop;
+end $$;
+
+create or replace function public.rota_set_test_mode(p_on boolean) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Admins only'; end if;
+  update public.rota_settings set test_mode = p_on, updated_at = now() where id = 1;
+end $$;
+
+create or replace function public.rota_clear_test() returns json
+  language plpgsql security definer set search_path = public as $$
+declare a int; b int; c int; d int; e int;
+begin
+  if not public.is_admin() then raise exception 'Admins only'; end if;
+  delete from public.rota_time_log where is_test or entry_id in (select id from public.rota_time where is_test);
+  delete from public.rota_time    where is_test; get diagnostics a = row_count;
+  delete from public.rota_shifts  where is_test; get diagnostics b = row_count;
+  delete from public.rota_leave   where is_test; get diagnostics c = row_count;
+  delete from public.rota_duties  where is_test; get diagnostics d = row_count;
+  delete from public.rota_payouts where is_test; get diagnostics e = row_count;
+  return json_build_object('clock_ins', a, 'shifts', b, 'leave', c, 'duties', d, 'payouts', e);
+end $$;
+
+revoke all on function public.rota_set_test_mode(boolean), public.rota_clear_test(), public.rota_undo_clock_in() from public, anon;
+grant execute on function public.rota_set_test_mode(boolean), public.rota_clear_test(), public.rota_undo_clock_in() to authenticated;
 
 -- 6. Live updates ---------------------------------------------------------------------------
 do $$
