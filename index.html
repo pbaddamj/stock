@@ -110,7 +110,10 @@ async function badges(){
     if(!error&&data){const td=today();const over=data.filter(t=>t.due_date&&t.due_date<td).length;const b=document.getElementById('bTasks');
       b.textContent=data.length?(over?`${over} overdue · ${data.length} to do`:`${data.length} to do`):'';b.classList.toggle('alert',over>0)}}catch(_){}
   if(ACC.tasks)try{const {count,error}=await supa.from('notifications').select('id',{count:'exact',head:true}).is('read_at',null);
-    if(!error&&count){const b=document.getElementById('bTasks');b.textContent=(b.textContent?b.textContent+' · ':'')+`🔔 ${count} new`}}catch(_){}
+    if(!error){if(count){const b=document.getElementById('bTasks');b.textContent=(b.textContent?b.textContent+' · ':'')+`🔔 ${count} new`}
+      try{if(count&&navigator.setAppBadge)navigator.setAppBadge(count).catch(()=>{});else if(navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{})}catch(_){}}}catch(_){}
+  // opening the app clears its pop-ups from the phone's notification shade
+  try{if('serviceWorker' in navigator){const reg=await Promise.race([navigator.serviceWorker.ready,new Promise(r=>setTimeout(()=>r(null),3000))]);if(reg&&reg.getNotifications)(await reg.getNotifications()).forEach(x=>x.close())}}catch(_){}
 }
 async function boot(){
   if(!window.supabase){document.getElementById('login').style.display='flex';document.getElementById('lmsg').textContent='Could not load – check your internet connection and reload.';return}

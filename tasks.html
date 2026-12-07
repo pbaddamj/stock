@@ -120,6 +120,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-
 .nt .tl{font-weight:700;font-size:14px}
 .nt .bd{font-size:13px;color:var(--ink2);margin-top:1px}
 .nt .tm2{font-size:11px;color:var(--muted);margin-top:3px}
+.nt .nx{border:0;background:none;color:var(--muted);font-size:16px;padding:0 0 0 6px;cursor:pointer;align-self:flex-start;line-height:1}
 .nt .ud{width:9px;height:9px;border-radius:50%;background:var(--blue);margin-top:6px;flex:none}
 .prefrow{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:6px;cursor:pointer}
 .prefrow .grow b{display:block;font-size:14px}.prefrow .grow span{font-size:12px;color:var(--ink2)}
@@ -588,14 +589,18 @@ async function loadNotifs(){
   S.notifs=data||[];S.notifMissing=false;updBell();
   if(sheetKind==='notifs'&&$('#sheet').classList.contains('open'))openNotifs(true);
 }
-function updBell(){const n=S.notifs.filter(x=>!x.read_at).length;const b=$('#nbadge');if(b)b.textContent=n?(n>99?'99+':n):''}
+function updBell(){const n=S.notifs.filter(x=>!x.read_at).length;const b=$('#nbadge');if(b)b.textContent=n?(n>99?'99+':n):'';setIconBadge(n)}
+// the number on the app icon: match unread updates (where the phone supports it)
+function setIconBadge(n){try{if(n&&navigator.setAppBadge)navigator.setAppBadge(n).catch(()=>{});else if(navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{})}catch(_){}}
+// opening the app clears its pop-ups from the phone's notification shade (which also clears Android's icon dot/number)
+async function clearShade(){try{if(!('serviceWorker' in navigator))return;const reg=await swReady(3000);if(!reg||!reg.getNotifications)return;(await reg.getNotifications()).forEach(x=>x.close())}catch(_){}}
 function openNotifs(keepScroll){
   const keep=keepScroll?$('#sheet').scrollTop:0;
   let h=S.notifMissing?`<div class="banner">Updates aren't set up yet – run <b>setup-notify.sql</b> in Supabase once.</div>`:'';
   const un=S.notifs.filter(x=>!x.read_at).length;
-  h+=`<div class="toolbar" style="margin-top:4px"><span class="grow small ink2">${un?`<b>${un}</b> new`:'All caught up'}</span>${un?'<button class="btn sm" data-a="notifAllRead">✓ Mark all read</button>':''}<button class="btn sm" data-a="notifSettings">⚙ Settings</button></div>`;
+  h+=`<div class="toolbar" style="margin-top:4px"><span class="grow small ink2">${un?`<b>${un}</b> new`:'All caught up'}</span>${un?'<button class="btn sm" data-a="notifAllRead">✓ Mark all read</button>':''}${S.notifs.length?'<button class="btn sm danger" data-a="notifClearAll">🗑 Clear all</button>':''}<button class="btn sm" data-a="notifSettings">⚙ Settings</button></div>`;
   if(!S.notifs.length&&!S.notifMissing)h+=`<div class="empty"><div style="font-size:36px">🔔</div><p>No updates yet.</p><p class="small">You'll see new tasks, owner changes and status changes here. Choose what you hear about in ⚙ Settings.</p></div>`;
-  h+=S.notifs.map(n=>{const ic=(n.title||'').match(/^\p{Extended_Pictographic}/u);return `<div class="nt ${n.read_at?'':'unread'}" data-a="notifOpen" data-v="${n.id}"><div class="ic">${ic?ic[0]:'🔔'}</div><div class="grow"><div class="tl">${esc((n.title||'').replace(/^\p{Extended_Pictographic}️?\s*/u,''))}</div><div class="bd">${esc(n.body)}</div><div class="tm2">${agoTxt(n.created_at)}</div></div>${n.read_at?'':'<span class="ud"></span>'}</div>`}).join('');
+  h+=S.notifs.map(n=>{const ic=(n.title||'').match(/^\p{Extended_Pictographic}/u);return `<div class="nt ${n.read_at?'':'unread'}" data-a="notifOpen" data-v="${n.id}"><div class="ic">${ic?ic[0]:'🔔'}</div><div class="grow"><div class="tl">${esc((n.title||'').replace(/^\p{Extended_Pictographic}️?\s*/u,''))}</div><div class="bd">${esc(n.body)}</div><div class="tm2">${agoTxt(n.created_at)}</div></div>${n.read_at?'':'<span class="ud"></span>'}<button class="nx" data-a="notifDel" data-v="${n.id}" aria-label="Remove this update" title="Remove">✕</button></div>`}).join('');
   openSheet('🔔 Updates',h,'');sheetKind='notifs';$('#sheet').scrollTop=keep;
 }
 async function markRead(ids){
@@ -1475,7 +1480,13 @@ const A={
     if(error){toast('Test failed – is the notify function deployed in Supabase?',6000);return}
     toast(data.sent?`Test sent to ${m.name} on ${data.sent} device${data.sent>1?'s':''} ✓`:data.devices?`${m.name}'s devices didn't accept it – ask them to turn notifications on again.`:`${m.name} hasn't turned on notifications yet (🔔 → ⚙ Settings).`,7000)},
   notifs:()=>openNotifs(),
-  notifAllRead:async()=>{await markRead(S.notifs.filter(n=>!n.read_at).map(n=>n.id));openNotifs(true)},
+  notifDel:async el=>{const id=+el.dataset.v;const n=S.notifs.find(x=>x.id===id);S.notifs=S.notifs.filter(x=>x.id!==id);updBell();openNotifs(true);
+    const {error}=await supa.from('notifications').delete().eq('id',id);
+    if(error){toast('Could not remove – try again');if(n){S.notifs.push(n);S.notifs.sort((a,b)=>b.id-a.id);updBell();openNotifs(true)}}},
+  notifClearAll:async()=>{if(!await modal(`<h3>Clear all updates?</h3><p class="ink2">This removes all ${S.notifs.length} updates from your list. It doesn't change any tasks.</p>`,{ok:'Clear all',danger:true}))return;
+    const ids=S.notifs.map(n=>n.id);const {error}=await supa.from('notifications').delete().in('id',ids);
+    if(error){toast('Could not clear – try again');return}S.notifs=[];updBell();clearShade();openNotifs(true);toast('Updates cleared')},
+  notifAllRead:async()=>{clearShade();await markRead(S.notifs.filter(n=>!n.read_at).map(n=>n.id));openNotifs(true)},
   notifOpen:async el=>{const n=S.notifs.find(x=>x.id===+el.dataset.v);if(!n)return;markRead(n.read_at?[]:[n.id]);
     const t=S.tasks.find(x=>x.id===n.task_id);if(t){closeSheet();editTask(t)}else{toast('That task has been deleted');openNotifs(true)}},
   notifSettings:()=>openNotifSettings(),
@@ -1646,13 +1657,13 @@ async function boot(){
   render();
   setTimeout(()=>{if(!S.loaded&&!banner)setSync('warn')},8000);
   await Promise.all([loadTasks(),loadCats(),loadTeam(),loadNotifs()]);
-  refreshSub();
+  refreshSub();clearShade();
   { const qp=new URLSearchParams(location.search);const tid=qp.get('task');
     if(tid){const t=S.tasks.find(x=>x.id===tid);if(t){editTask(t);markRead(S.notifs.filter(n=>n.task_id===tid&&!n.read_at).map(n=>n.id))}}
     else if(qp.has('updates'))openNotifs();
     if(tid||qp.has('updates'))history.replaceState(null,'',location.pathname); }
   supa.channel('tasks-db').on('postgres_changes',{event:'*',schema:'public',table:'tasks'},scheduleReload).on('postgres_changes',{event:'*',schema:'public',table:'task_categories'},scheduleReload).on('postgres_changes',{event:'*',schema:'public',table:'team_members'},scheduleReload).on('postgres_changes',{event:'*',schema:'public',table:'notifications'},()=>loadNotifs()).subscribe();
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleReload()});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){scheduleReload();clearShade()}});
   window.addEventListener('online',scheduleReload);
   setInterval(()=>{if(!S.loaded)loadTasks()},15000);
 }
