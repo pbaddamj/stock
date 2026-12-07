@@ -607,13 +607,14 @@ async function markRead(ids){
 const PREFS=[
   ['assigned','A task is given to me','New tasks for me, or when I become the owner'],
   ['my_changes','Changes to my tasks','Status changes on tasks I own (e.g. done, ordered, received)'],
+  ['created','Tasks I created','Owner or status changes on tasks I added, even when someone else owns them'],
   ['new_tasks','Every new task','Whenever anyone adds a task'],
   ['purchases','Purchases','Anything added or updated in 🛒 Purchases'],
   ['all_activity','Everything','All new tasks, owner and status changes'],
 ];
 async function loadPrefs(){
   const {data}=await supa.from('notif_prefs').select('*').eq('email',S.userEmail.toLowerCase()).maybeSingle();
-  S.prefs=data||{email:S.userEmail.toLowerCase(),assigned:true,my_changes:true,new_tasks:false,purchases:false,all_activity:!!S.isAdmin,isDefault:true};
+  S.prefs=data?{created:true,...data}:{email:S.userEmail.toLowerCase(),assigned:true,my_changes:true,created:true,new_tasks:false,purchases:false,all_activity:!!S.isAdmin,isDefault:true};
 }
 const swReady=(ms=4000)=>Promise.race([navigator.serviceWorker.ready,new Promise(r=>setTimeout(()=>r(null),ms))]);
 async function pushState(){
@@ -644,7 +645,7 @@ async function openNotifSettings(){
   openSheet('⚙ Notification settings',h,'');sheetKind='nset';
 }
 async function savePrefs(){
-  const row={email:S.userEmail.toLowerCase(),assigned:!!S.prefs.assigned,my_changes:!!S.prefs.my_changes,new_tasks:!!S.prefs.new_tasks,purchases:!!S.prefs.purchases,all_activity:!!S.prefs.all_activity,updated_at:new Date().toISOString()};
+  const row={email:S.userEmail.toLowerCase(),assigned:!!S.prefs.assigned,my_changes:!!S.prefs.my_changes,created:S.prefs.created!==false,new_tasks:!!S.prefs.new_tasks,purchases:!!S.prefs.purchases,all_activity:!!S.prefs.all_activity,updated_at:new Date().toISOString()};
   const {error}=await supa.from('notif_prefs').upsert(row);if(error){toast('Could not save – '+(S.notifMissing?'run setup-notify.sql first':error.message),5000);return false}
   S.prefs={...row};return true;
 }

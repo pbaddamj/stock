@@ -26,6 +26,7 @@ create table if not exists public.notif_prefs (   -- each person's own choices; 
   new_tasks     boolean not null default false,   -- every new task
   purchases     boolean not null default false,   -- anything in Purchases
   all_activity  boolean not null default false,   -- everything (admins default to this)
+  created       boolean not null default true,    -- changes to tasks I created
   updated_at    timestamptz default now()
 );
 
@@ -42,6 +43,8 @@ create table if not exists public.push_config (   -- server-only: push keys (cre
   id          text primary key,
   value       jsonb not null
 );
+
+alter table public.notif_prefs add column if not exists created boolean not null default true;
 
 -- 2. Security rules: everyone only sees their own -----------------------------------------
 alter table public.notifications enable row level security;
@@ -94,22 +97,24 @@ begin
   actor := coalesce(actor, nullif(split_part(actor_email, '@', 1), ''), 'Someone');
 
   with e as (
-    select * from jsonb_to_recordset(evs) as x(task_id text, title text, owner text, list_name text, status text, kind text, old_status text, old_owner text)
+    select * from jsonb_to_recordset(evs) as x(task_id text, title text, owner text, list_name text, status text, kind text, old_status text, old_owner text, created_by text)
   ), m as (
     select t.email, t.name,
            coalesce(p.assigned, true) as assigned, coalesce(p.my_changes, true) as my_changes,
            coalesce(p.new_tasks, false) as new_tasks, coalesce(p.purchases, false) as purchases,
-           coalesce(p.all_activity, t.role = 'admin') as all_activity
+           coalesce(p.all_activity, t.role = 'admin') as all_activity, coalesce(p.created, true) as created
     from public.team_members t left join public.notif_prefs p on lower(p.email) = lower(t.email)
     where coalesce(t.email, '') <> '' and (t.role = 'admin' or t.can_tasks) and lower(t.email) <> actor_email
   ), r as (
     select m.email, e.*,
-           (coalesce(e.owner, '') <> '' and regexp_replace(lower(e.owner), '[^a-z0-9]', '', 'g') = regexp_replace(lower(m.name), '[^a-z0-9]', '', 'g')) as mine
+           (coalesce(e.owner, '') <> '' and regexp_replace(lower(e.owner), '[^a-z0-9]', '', 'g') = regexp_replace(lower(m.name), '[^a-z0-9]', '', 'g')) as mine,
+           (coalesce(e.created_by, '') <> '' and lower(e.created_by) = lower(m.email)) as made
     from e cross join m
   ), pick as (
     select * from r
     where (mine and ((r.kind in ('new', 'owner') and (select assigned from m where m.email = r.email))
                   or (r.kind = 'status' and (select my_changes from m where m.email = r.email))))
+       or (made and r.kind in ('owner', 'status') and (select created from m where m.email = r.email))
        or (select all_activity from m where m.email = r.email)
        or (r.kind = 'new' and (select new_tasks from m where m.email = r.email))
        or (lower(coalesce(r.list_name, '')) in ('purchases', 'purchase') and (select purchases from m where m.email = r.email))
@@ -118,10 +123,13 @@ begin
     select lower(email), task_id, kind,
       case kind
         when 'new'   then case when mine then '📌 New task for you' when lower(coalesce(list_name,'')) in ('purchases','purchase') then '🛒 New purchase' else '🆕 New task' end
-        when 'owner' then case when mine then '👤 Assigned to you' else '👤 New owner' end
+        when 'owner' then case when mine then '👤 Assigned to you' when made then '👤 Your task has a new owner' else '👤 New owner' end
         else case when lower(coalesce(list_name,'')) in ('purchases','purchase') then
-               case status when 'doing' then '📦 Ordered' when 'done' then '✅ Received' else '🛒 Purchase update' end
-             else case status when 'done' then '✅ Task done' else '🔄 Task update' end end
+               case status when 'doing' then case when made and not mine then '📦 Your purchase was ordered' else '📦 Ordered' end
+                           when 'done'  then case when made and not mine then '✅ Your purchase was received' else '✅ Received' end
+                           else '🛒 Purchase update' end
+             else case status when 'done' then case when made and not mine then '✅ Your task is done' else '✅ Task done' end
+                              else case when made and not mine then '🔄 Your task was updated' else '🔄 Task update' end end end
       end,
       title ||
       case kind
@@ -155,7 +163,7 @@ create or replace function public.tg_tasks_notify_ins() returns trigger
   language plpgsql security definer set search_path = public as $$
 begin
   perform public.notify_events(
-    (select jsonb_agg(jsonb_build_object('task_id', id, 'title', title, 'owner', owner, 'list_name', list_name, 'status', status, 'kind', 'new')) from new_rows),
+    (select jsonb_agg(jsonb_build_object('task_id', id, 'title', title, 'owner', owner, 'list_name', list_name, 'status', status, 'kind', 'new', 'created_by', created_by)) from new_rows),
     auth.jwt() ->> 'email');
   return null;
 end $$;
@@ -166,12 +174,12 @@ begin
   perform public.notify_events((
     select jsonb_agg(x) from (
       select jsonb_build_object('task_id', n.id, 'title', n.title, 'owner', n.owner, 'list_name', n.list_name, 'status', n.status,
-                                'kind', 'owner', 'old_owner', o.owner) as x
+                                'kind', 'owner', 'old_owner', o.owner, 'created_by', n.created_by) as x
         from new_rows n join old_rows o on o.id = n.id
         where coalesce(n.owner, '') <> coalesce(o.owner, '') and coalesce(n.owner, '') <> ''
       union all
       select jsonb_build_object('task_id', n.id, 'title', n.title, 'owner', n.owner, 'list_name', n.list_name, 'status', n.status,
-                                'kind', 'status', 'old_status', o.status)
+                                'kind', 'status', 'old_status', o.status, 'created_by', n.created_by)
         from new_rows n join old_rows o on o.id = n.id
         where n.status is distinct from o.status
     ) s), auth.jwt() ->> 'email');
