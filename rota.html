@@ -283,17 +283,19 @@ async function loadBase(){
 let rtTimer=null;function softRefresh(){clearTimeout(rtTimer);rtTimer=setTimeout(async()=>{if(!$('#sheet').classList.contains('open')&&!document.querySelector('.modalbg')){await loadBase();render()}},400)}
 
 /* ============ tabs ============ */
-function tabsList(){return [['today','Today'],['rota','Rota'],['hours','Hours'],['leave','Leave'],['duties','Duties'],...(S.P.reports?[['reports','Reports']]:[]),...(S.P.pay?[['pay','£ Pay']]:[])]}
+const canTeam=()=>!!(S.P.view_all||S.P.approve||S.P.correct);
+function tabsList(){return [['today','Today'],...(canTeam()?[['team','Who\'s in']]:[]),['rota','Rota'],['hours','Hours'],['leave','Leave'],['duties','Duties'],...(S.P.reports?[['reports','Reports']]:[]),...(S.P.pay?[['pay','£ Pay']]:[])]}
 function drawTabs(){$('#tabs').innerHTML=tabsList().map(([t,l])=>`<button class="${S.tab===t?'on':''}" data-a="tab" data-t="${t}">${l}<span class="n" id="n-${t}" style="display:none"></span></button>`).join('');badges()}
 async function badges(){
-  try{if(S.P.approve){const {count}=await supa.from('rota_time').select('id',{count:'exact',head:true}).eq('status','done');setN('hours',count)}
+  try{if(canTeam()){const {count}=await supa.from('rota_time').select('id',{count:'exact',head:true}).is('clock_out',null);setN('team',count)}
+    if(S.P.approve){const {count}=await supa.from('rota_time').select('id',{count:'exact',head:true}).eq('status','done');setN('hours',count)}
     if(S.P.leave){const {count}=await supa.from('rota_leave').select('id',{count:'exact',head:true}).eq('status','pending');setN('leave',count)}}catch(_){}
 }
 function setN(t,n){const el=document.getElementById('n-'+t);if(el){el.textContent=n||'';el.style.display=n?'':'none'}}
 async function render(){
   if(!tabsList().some(([t])=>t===S.tab))S.tab='today';
   drawTabs();clearInterval(S.tick);S.tick=null;
-  const v={today:vToday,rota:vRota,hours:vHours,leave:vLeave,duties:vDuties,reports:vReports,pay:vPay}[S.tab];
+  const v={today:vToday,team:vTeam,rota:vRota,hours:vHours,leave:vLeave,duties:vDuties,reports:vReports,pay:vPay}[S.tab];
   const tb=$('#testBtn');tb.style.display=S.P.pay?'':'none';tb.classList.toggle('teston',!!S.settings.test_mode);tb.textContent=S.settings.test_mode?'🧪 Test ON':'🧪 Test';
   try{await v()}catch(e){console.error(e);$('#view').innerHTML=`<div class="banner">Could not load: ${esc(niceErr(e))}</div>`}
   if(S.settings.test_mode)$('#view').insertAdjacentHTML('afterbegin',`<div class="testbar"><b>🧪 Test mode is ON</b><span style="flex:1 1 220px">Everything done now is marked TEST and can be wiped in one go.</span>${S.P.pay?'<button class="btn sm" data-a="testMode">Test mode…</button>':''}</div>`);
@@ -321,7 +323,8 @@ async function vToday(){
   h+=my.length?my.map(s=>`<div class="card" style="display:flex;justify-content:space-between;gap:8px"><span><b>${niceShort(s.shift_date)}</b>${s.shift_date===td?' <span class="pill approved">Today</span>':''}<br><span class="small ink2">${esc(s.area||'')}${s.note?' · '+esc(s.note):''}</span></span><b>${hhmm(s.start_time)}–${hhmm(s.end_time)}</b></div>`).join('')
     :`<div class="card small ink2">No published shifts for you in the next 7 days.</div>`;
   const now=(onNow.data||[]).filter(e=>e.member_id!==S.me.id);
-  if(S.P.view_all||S.P.approve){h+=`<div class="cat">On shift now</div>`+(now.length?now.map(e=>`<div class="card" style="display:flex;justify-content:space-between"><span><b>${esc(tm2name(e.member_id))}</b> <span class="small ink2">since ${tm(e.clock_in)}</span> ${onBreak(e)?'<span class="pill pending">On break</span>':''}${flagPills(e)}</span><b>${hm(workMs(e))}</b></div>`).join(''):`<div class="card small ink2">Nobody else is clocked in.</div>`)}
+  if(canTeam()){const all=onNow.data||[];const nb=all.filter(onBreak).length;
+    h+=`<div class="cat">Team now</div><div class="card tap" data-a="tab" data-t="team" style="cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill approved">● ${all.length-nb} on shift</span><span class="pill pending">☕ ${nb} on break</span><span class="grow"></span><b style="color:var(--green)">Who's in →</b></div>`}
   $('#view').innerHTML=h;
   startTick();
 }
@@ -574,6 +577,61 @@ async function saveEntry(){
   if(bad){toast('Each break must have a start, end after its start, and sit inside the shift');return}
   try{await rpc('rota_correct',{p_id:E.isNew?null:E.id,p_member:E.member_id,p_in:E.clock_in,p_out:E.clock_out||null,p_breaks:E.breaks.map(b=>({start:b.start,end:b.end||null})),p_reason:E.reason.trim()});
     toast(E.isNew?'Hours added':'Correction saved – needs approving again');closeSheet()}catch(_){}
+}
+
+/* ============ WHO'S IN (managers & admins) ============ */
+async function vTeam(){
+  const td=today(),nowMs=Date.now();
+  const [en,sh,lv]=await Promise.all([
+    supa.from('rota_time').select('*').gte('work_date',addDays(td,-1)).order('clock_in'),
+    supa.from('rota_shifts').select('*').eq('shift_date',td).order('start_time'),
+    supa.from('rota_leave').select('*').lte('start_date',td).gte('end_date',td).in('status',['approved','noted'])]);
+  if(en.error)throw en.error;
+  const ents=(en.data||[]).filter(e=>!e.clock_out||e.work_date===td),shifts=sh.data||[],leave=lv.data||[];
+  S.hoursCache={ents,shifts};S.teamEnts=Object.fromEntries(ents.map(e=>[e.id,e]));
+  const rows=rotaPeople().map(m=>{
+    const es=ents.filter(e=>e.member_id===m.id),open=es.find(e=>!e.clock_out),ss=shifts.filter(x=>x.member_id===m.id),
+      lvs=leave.filter(l=>l.member_id===m.id),shTxt=ss.map(x=>hhmm(x.start_time)+'–'+hhmm(x.end_time)+(x.area?' '+x.area:'')).join(', ');
+    const worked=sum(es,e=>workMs(e,nowMs));
+    if(open)return {m,st:onBreak(open)?'break':'on',e:open,es,ss,shTxt,worked};
+    if(es.length){const last=es[es.length-1];return {m,st:'out',e:last,es,ss,shTxt,worked}}
+    if(lvs.length)return {m,st:'leave',lvs,ss,shTxt};
+    if(ss.length){const st=ss[0],start=new Date(pdate(td).getTime()+toMin(st.start_time)*6e4);
+      return {m,st:nowMs>start.getTime()+5*6e4?'late':'due',ss,shTxt,lateMs:nowMs-start.getTime()}}
+    return {m,st:'off',ss};
+  });
+  const G={on:['● On shift','approved'],break:['☕ On break','pending'],late:['⚠ Not clocked in','flag'],due:['Due in later','info'],out:['■ Clocked out','noted'],leave:['🌴 On leave / unavailable','open'],off:['Not working today','info']};
+  const cnt=k=>rows.filter(r=>r.st===k).length;
+  let h=`<div class="toolbar"><b class="grow">${niceShort(td)} · <span class="ink2" style="font-weight:500">live</span></b><button class="btn sm" data-a="teamAll">${S.teamAll?'Hide people not working':'Show everyone'}</button></div>
+    <div class="summary">${[['on','On shift'],['break','On break'],['out','Clocked out'],['late','Not clocked in yet']].map(([k,l])=>`<div class="stat" ${k==='late'&&cnt(k)?'style="border-color:#e9c4bf"':''}><b ${k==='late'&&cnt(k)?'style="color:var(--red)"':''}>${cnt(k)}</b><span>${l}</span></div>`).join('')}</div>`;
+  for(const k of ['on','break','late','due','out','leave',...(S.teamAll?['off']:[])]){
+    const rs=rows.filter(r=>r.st===k);if(!rs.length)continue;
+    h+=`<div class="cat">${G[k][0]} · ${rs.length}</div>`;
+    for(const r of rs){
+      let det='',right='';
+      if(k==='on'){det=`Clocked in ${tm(r.e.clock_in)}${breakMs(r.e)?' · breaks '+hm(breakMs(r.e)):''}`;right=`<b class="live" data-w="${r.e.id}">${hm(workMs(r.e))}</b><br><span class="small muted">worked</span>`}
+      else if(k==='break'){const b=(r.e.breaks||[]).find(x=>!x.end);det=`On break since ${tm(b.start)} · worked ${hm(workMs(r.e))}`;right=`<b class="live" data-b="${r.e.id}" style="color:var(--amber)">${hm(nowMs-Date.parse(b.start))}</b><br><span class="small muted">on break</span>`}
+      else if(k==='out'){det=`${r.es.map(e=>tm(e.clock_in)+'–'+tm(e.clock_out)).join(', ')}`;right=`<b>${hm(r.worked)}</b><br><span class="small muted">worked today</span>`}
+      else if(k==='late'){det=`Rota ${esc(r.shTxt)} – started ${hm(r.lateMs)} ago`}
+      else if(k==='due'){det=`Rota ${esc(r.shTxt)}`}
+      else if(k==='leave'){det=r.lvs.map(l=>l.kind==='leave'?'Leave':'Unavailable'+(l.from_time?` ${hhmm(l.from_time)}–${hhmm(l.to_time)}`:'')).join(', ')+(r.ss.length?` · ⚠ also on the rota ${esc(r.shTxt)}`:'')}
+      const tapE=r.e&&(S.P.correct||S.P.approve);
+      h+=`<div class="ent ${tapE?'tap':''}" ${tapE?`data-a="teamEntry" data-id="${r.e.id}"`:''} style="grid-template-columns:1fr auto">
+        <span><span class="nm">${esc(r.m.name)}</span> <span class="pill ${G[k][1]}">${G[k][0]}</span>${r.e?TP(r.e)+flagPills(r.e):''}<br>
+        <span class="small ink2">${det}${(k==='on'||k==='break'||k==='out')&&r.shTxt?' · rota '+esc(r.shTxt):''}</span></span>
+        <span style="text-align:right">${right}</span></div>`;
+    }
+  }
+  if(!rows.some(r=>r.st!=='off'))h+=`<div class="empty">Nobody is on the rota or clocked in today.</div>`;
+  h+=`<p class="small muted">Updates by itself when anyone clocks in, takes a break or clocks out.${S.P.correct?' Tap someone to correct their times (e.g. forgot to clock out).':''} “Not clocked in” shows 5 minutes after a rota'd shift starts.</p>`;
+  $('#view').innerHTML=h;
+  clearInterval(S.tick);
+  S.tick=setInterval(()=>{if(S.tab!=='team'){clearInterval(S.tick);return}
+    document.querySelectorAll('[data-w]').forEach(el=>{const e=S.teamEnts[el.dataset.w];if(e)el.textContent=hm(workMs(e))});
+    document.querySelectorAll('[data-b]').forEach(el=>{const e=S.teamEnts[el.dataset.b];const b=e&&(e.breaks||[]).find(x=>!x.end);if(b)el.textContent=hm(Date.now()-Date.parse(b.start))});
+    if(Date.now()-(S.teamDrawn||0)>60000&&!document.querySelector('.modalbg')&&!$('#sheet').classList.contains('open'))render();
+  },15000);
+  S.teamDrawn=Date.now();
 }
 
 /* ============ LEAVE ============ */
@@ -840,6 +898,8 @@ const A={
   cell:(el,ev)=>{if(ev.target.closest('.sh'))return;shiftModal(null,el.dataset.m,el.dataset.d)},
   shift:(el,ev)=>{ev.stopPropagation();const s=S.rotaCache.shifts.find(x=>x.id===el.dataset.id);if(s)shiftModal(s)},
   copyWeek:()=>copyWeek(),publish:()=>publish(),areas:()=>editAreas(),rotaPdf:()=>rotaPdf(),
+  teamAll:()=>{S.teamAll=!S.teamAll;render()},
+  teamEntry:el=>{const e=S.teamEnts[el.dataset.id];if(e)openEntry(e)},
   hwk:el=>{const n=+el.dataset.n;S.hoursWeek=n?addDays(S.hoursWeek,n):monday(today());render()},
   entry:(el,ev)=>{if(ev.target.classList.contains('sel'))return;const e=S.hoursCache.ents.find(x=>x.id===el.dataset.id);if(e)openEntry(e)},
   addEntry:()=>openEntry(null,true),
