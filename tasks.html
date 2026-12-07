@@ -502,8 +502,8 @@ function render(){
     <span class="grow"></span>
     <button class="btn sm" data-a="selMode">☑ Select</button>
     <button class="btn sm primary" data-a="shareView">📤 Share</button>
-    <button class="btn sm" data-a="exportPdf">🖨 PDF</button>
-    <button class="btn sm" data-a="exportCsv">CSV</button>
+    <button class="btn sm" data-a="exportPdf">🖨 PDF${S.selMode&&S.sel.size?` (${S.sel.size})`:''}</button>
+    <button class="btn sm" data-a="exportCsv">CSV${S.selMode&&S.sel.size?` (${S.sel.size})`:''}</button>
   </div>`;
   if(!S.loaded&&!banner){$('#view').innerHTML=h+`<div class="empty">Loading…</div>`;return}
   const list=sortTasks(filtered());
@@ -529,7 +529,7 @@ function render(){
       h+=`</div>`;
     }
   }
-  if(S.selMode){const n=S.sel.size;h+=`<div style="height:70px"></div><div class="selbar"><div class="bar"><b class="grow">${n} selected</b><button class="btn sm" data-a="selAll">All shown</button>${n?`<button class="btn sm" data-a="moveSel">⇄ Move</button><button class="btn sm primary" data-a="shareSel">📤 Share ${n}</button>`:''}<button class="btn sm" data-a="selOff">✕</button></div></div>`}
+  if(S.selMode){const n=S.sel.size;h+=`<div style="height:70px"></div><div class="selbar"><div class="bar"><b class="grow">${n} selected</b><button class="btn sm" data-a="selAll">All shown</button>${n?`<button class="btn sm" data-a="moveSel">⇄ Move</button><button class="btn sm" data-a="exportPdf">🖨 PDF</button><button class="btn sm" data-a="exportCsv">CSV</button><button class="btn sm primary" data-a="shareSel">📤 Share ${n}</button>`:''}<button class="btn sm" data-a="selOff">✕</button></div></div>`}
   $('#view').innerHTML=h;
 }
 function catChips(){
@@ -1435,29 +1435,51 @@ async function shareOwner(o){
   if(navigator.share){try{await navigator.share({text});return}catch(e){if(e.name==='AbortError')return}}
   window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');
 }
+// what an export covers: the ticked tasks in Select mode, otherwise what the screen shows
+const exportList=()=>S.selMode&&S.sel.size?S.tasks.filter(t=>S.sel.has(t.id)):filtered();
+const statusLabel=t=>isPurTask(t)?(t.status==='open'?((purOf(t).order||{}).status==='cancelled'?'Order cancelled':'To buy'):t.status==='doing'?'Ordered':'Received'):({open:'To do',doing:'In progress',done:'Done'}[t.status]||t.status);
+function purSummary(t){ // plain text (no emoji) for PDF/CSV
+  const p=purOf(t),o=p.order||{},r=p.receipt||{},it=purItems(t);const bits=[statusLabel(t)];
+  if(t.status!=='open'&&(o.date||t.ordered_on))bits.push('ordered '+nice(o.date||t.ordered_on)+(o.supplier?' from '+o.supplier:''));
+  if(o.ref)bits.push('ref '+o.ref);
+  if(t.status==='doing'&&t.delivery_date)bits.push('delivery '+nice(t.delivery_date)+(t.delivery_date<today()?' (late)':''));
+  const nR=it.filter(x=>x.received).length;if(t.status!=='done'&&nR)bits.push(`${nR} of ${it.length} arrived`);
+  if(t.status==='done')bits.push('received '+nice(r.date||t.received_on||'')+(r.by?' by '+r.by:''));
+  if(r.notes)bits.push(r.notes);
+  return bits.filter(Boolean).join('; ');
+}
 function exportCsv(){
-  const rows=[['Task','Owner','Due date','Event','Section','Status','Priority','Sub-tasks','Details','Source','Added']];
-  sortTasks(filtered()).forEach(t=>rows.push([t.title,t.owner,t.due_date||'',catName(t),t.section,t.status,t.priority,subsOf(t).map(x=>(x.done?'[x] ':'[ ] ')+x.title).join('; '),t.details,t.source,(t.created_at||'').slice(0,10)]));
+  const rows=[['Task','Event','Owner','Due / needed by','Status','Priority','Sub-tasks / items','Purchase details','Supplier','Ordered on','Expected delivery','Received on','Received by','Notes','Added by','Added']];
+  sortTasks(exportList()).forEach(t=>{const pur=isPurTask(t),p=purOf(t),o=p.order||{},r=p.receipt||{};
+    rows.push([t.title,catName(t),t.owner,t.due_date||'',statusLabel(t),PRIL[t.priority]||'Normal',
+      pur?purItems(t).map(x=>(x.received?'[received] ':x.ordered&&t.status!=='open'?'[ordered] ':'[ ] ')+x.title+(x.qty?' x'+x.qty:'')).join('; '):subsOf(t).map(x=>(x.done?'[x] ':'[ ] ')+x.title).join('; '),
+      pur?purSummary(t):'',pur?(o.supplier||''):'',pur?(o.date||t.ordered_on||''):'',pur?(t.delivery_date||''):'',pur?(r.date||t.received_on||''):'',pur?(r.by||''):'',
+      t.details,t.created_by||'',(t.created_at||'').slice(0,10)])});
   const csv=rows.map(r=>r.map(c=>`"${String(c??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
-  dl(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}),`action-items-${today()}.csv`);
+  dl(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}),`${S.selMode&&S.sel.size?'selected-':''}action-items-${today()}.csv`);
+  if(S.selMode&&S.sel.size)toast(`CSV of ${S.sel.size} selected task${S.sel.size>1?'s':''}`);
 }
 function dl(blob,name){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
 async function exportPdf(){
   try{await loadScript(LIB.jspdf);await loadScript(LIB.autotable)}catch(e){toast('Could not load the PDF maker – check your connection.');return}
   const {jsPDF}=window.jspdf;const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
-  const list=sortTasks(filtered());
+  const list=sortTasks(exportList());const sel=S.selMode&&S.sel.size;
   const by=S.group==='owner'?t=>t.owner||'Unassigned':S.group==='due'?t=>t.due_date?nice(t.due_date):'No date':t=>catName(t);
   const groups={};list.forEach(t=>{(groups[by(t)]=groups[by(t)]||[]).push(t)});
   doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text('The Shepherd and Dog – Action items',14,16);
-  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(110);doc.text(`Printed ${new Date().toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}${S.list!=='all'?' · '+S.list:''}${S.owner!=='all'?' · '+(S.owner==='__none'?'No owner':S.owner):''}`,14,21);doc.setTextColor(0);
+  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(110);doc.text(`Printed ${new Date().toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}${sel?` · ${list.length} selected task${list.length>1?'s':''}`:(S.list!=='all'?' · '+S.list:'')+(S.owner!=='all'?' · '+(S.owner==='__none'?'No owner':S.owner):'')}`,14,21);doc.setTextColor(0);
   let y=26;
   for(const g of Object.keys(groups).sort()){
-    doc.autoTable({startY:y,head:[[{content:g,colSpan:5,styles:{fillColor:[36,67,47],fontStyle:'bold'}}],['✓','Task','Owner','Due','Notes']],
-      body:groups[g].map(t=>[t.status==='done'?'X':'',t.title+subsOf(t).map(x=>`\n   ${x.done?'[x]':'[  ]'} ${x.title}`).join(''),S.group==='owner'?catName(t):(t.owner||''),t.due_date?nice(t.due_date):'',t.details||'']),
+    doc.autoTable({startY:y,head:[[{content:g,colSpan:5,styles:{fillColor:[36,67,47],fontStyle:'bold'}}],['Done','Task','Owner','Due','Status / notes']],
+      body:groups[g].map(t=>{const pur=isPurTask(t);
+        const lines=pur?purItems(t).map(x=>`\n   ${x.received?'[x]':'[  ]'} ${x.title}${x.qty?' x'+x.qty:''}`).join(''):subsOf(t).map(x=>`\n   ${x.done?'[x]':'[  ]'} ${x.title}`).join('');
+        const notes=[pur?purSummary(t):(t.status==='doing'?'In progress':''),t.details||''].filter(Boolean).join('\n');
+        return [t.status==='done'?'X':'',t.title+lines,S.group==='owner'?catName(t):(t.owner||''),t.due_date?nice(t.due_date):'',notes]}),
       styles:{fontSize:9,cellPadding:2,valign:'top'},headStyles:{fillColor:[228,236,228],textColor:20},columnStyles:{0:{cellWidth:8,halign:'center'},1:{cellWidth:70},2:{cellWidth:28},3:{cellWidth:24}},margin:{left:14,right:14}});
     y=doc.lastAutoTable.finalY+6;
   }
-  dl(doc.output('blob'),`action-items-${today()}.pdf`);
+  dl(doc.output('blob'),`${sel?'selected-':''}action-items-${today()}.pdf`);
+  if(sel)toast(`PDF of ${list.length} selected task${list.length>1?'s':''}`);
 }
 
 /* ================= events ================= */
