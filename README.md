@@ -1,18 +1,20 @@
 # S&D – The Shepherd and Dog staff apps
 
 One installable web app (Android, iPhone, Windows) hosted on GitHub Pages, with data in Supabase.
-Opening it shows the **S&D** home screen with two apps:
+Opening it shows the **S&D** home screen with three apps:
 
 - **Stock** – drinks ordering, stock and daily sales
 - **AIs** – action items: scan handwritten or printed task lists, Word, Excel, CSV or PDF files and track them with owners and due dates
+- **Rota** – weekly (Mon–Sun) rota, clock in/out with a big Break button, hours approval and corrections, leave and unavailable days, daily routine duties, hours reports, and pay (admins only)
 
-One sign-in covers both. Long-press the S&D icon on Android to jump straight to Stock or AIs.
+One sign-in covers all of them. Long-press the S&D icon on Android to jump straight to Stock, AIs or Rota.
 
 ## Files
 - `admin.html` – S&D Admin (admins only): team, Stock/AIs access per person, create/reset/remove logins
 - `index.html` – S&D home screen (sign-in, install, the two app icons)
 - `stock.html` – the Stock app
 - `tasks.html` – the AIs (action items) app
+- `rota.html` – the Rota app
 - `manifest.webmanifest`, `sw.js`, `*.png` – make it installable as one app
 - `setup.sql` – Stock tables (already run)
 - `setup-tasks.sql` – AIs table (run once)
@@ -23,6 +25,7 @@ One sign-in covers both. Long-press the S&D icon on Android to jump straight to 
 - `setup-purchases.sql` – AIs Purchases stages: ordered / delivery / received dates (run once)
 - `setup-notify.sql` – AIs 🔔 updates + phone push: notifications, settings, devices, task triggers (run once, after deploying `notify`)
 - `supabase/functions/notify/index.ts` – sends phone/browser push (no secrets needed; turn OFF "Verify JWT")
+- `setup-rota.sql` – Rota tables, per-person Rota switches, admin-only pay tables and the clock/approve/correct functions (run once, after setup-admin.sql and setup-features.sql)
 - `setup-admin.sql` – admin mode: roles + per-app access enforced by database rules (run once, last)
 - `supabase/functions/admin-users/index.ts` – lets admins create/reset/remove logins (turn OFF "Verify JWT")
 - `setup-team.sql` – AIs team members + daily WhatsApp reminder schedule (run once, after deploying `reminders`)
@@ -43,3 +46,19 @@ Without step 2, Word, Excel, CSV and typed/pasted lists still work fully, and ph
 Staff logins and app access are managed in the app: S&D home → ⚙ Admin (admins only). Public sign-up is switched off.
 
 All apps share one Supabase database (items, orders, stock, usage, tasks, task_categories, team_members), so any app can use another's data when its user has access.
+
+## One-time setup for Rota
+1. **Database** – Supabase → SQL Editor → New query → paste `setup-rota.sql` → Run.
+2. **Access** – S&D home → ⚙ Admin → switch **Rota** on for each person, then the Rota features a manager needs
+   (Build rota, Daily duties, See all staff, Approve hours, Correct hours, Approve leave, Hours reports).
+3. **Pub location** – an admin opens Rota → Today *while inside the pub* and taps **Set pub location = here**.
+   Clock-ins further than 150 m away (or with location off) are flagged ⚠ for the manager; they are never blocked.
+4. **Pay** – Rota → £ Pay → *Pay settings* for each person: hourly rate or annual salary, paid weekly, fortnightly or monthly.
+   Pay is admins-only and has no switch: managers never receive rates, salaries, wage cost or payouts (blocked by the database).
+
+How Rota works:
+- Staff clock in/out on their own phone. Breaks are unpaid and taken off. Clock times are set by the server, never typed by staff.
+- On Android, a notification with a ☕ Break / ▶ Resume button stays while on shift (staff turn it on from the Today screen).
+- Only **approved** hours count for pay. Any correction keeps the original clocked times, who changed them and the reason, and needs approving again.
+- Daily duties come from the routine list (✎ Daily list on the Duties tab) and are given to whoever works that area on the rota:
+  opening duties to the earliest start, closing duties to the latest finish. Managers can reassign; problems can be raised to AIs with one tap.

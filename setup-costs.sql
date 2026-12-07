@@ -1,6 +1,7 @@
 -- S&D Stock: lock cost prices so only admins (and people given "Cost prices") can see them.
 -- Run once in Supabase: SQL Editor -> New query -> paste all of this -> Run
 -- Needs setup-admin.sql first. Safe to run again.
+-- If Rota is set up (setup-rota.sql), run setup-rota.sql again after this, so the app list includes Rota.
 --
 -- How it works: cost prices are moved out of orders, stock and daily sales into three
 -- locked tables (order_costs, stock_costs, usage_costs). Whenever anyone saves, the database

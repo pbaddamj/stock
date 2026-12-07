@@ -1,6 +1,7 @@
 -- S&D: features belong to their app. A feature (e.g. Stock's "Cost prices") only works
 -- while the person also has that app switched on.
 -- Run once in Supabase: SQL Editor -> New query -> paste -> Run (safe to run again)
+-- If Rota is set up (setup-rota.sql), run setup-rota.sql again after this, so the app list includes Rota.
 
 create or replace function public.can_see_costs() returns boolean
   language sql stable security definer set search_path = public as $$

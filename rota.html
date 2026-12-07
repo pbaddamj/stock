@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#24432f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="rota-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="S&amp;D">
+<title>Shepherd &amp; Dog – Rota</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f5f2ea; --card:#fffdf8; --ink:#1d2420; --ink2:#55605a; --muted:#8a928c;
+  --line:#e3ddd0; --green:#24432f; --green2:#2f5a3e; --greenSoft:#e4ece4;
+  --amber:#b7791f; --amberSoft:#fbefd9; --red:#b23a32; --redSoft:#f8e2df; --blue:#2a78d6; --blueSoft:#e3eefb; --gold:#e0b25a;
+  --r:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:1100px;margin:0 auto;padding:0 12px 110px}
+header.top{position:sticky;top:0;z-index:20;background:var(--green);color:#f5f2ea;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+header .bar{max-width:1100px;margin:0 auto;padding:10px 12px;display:flex;align-items:center;gap:10px}
+header h1{font:600 18px/1.1 Fraunces,Georgia,serif;margin:0;flex:1}
+header h1 small{display:block;font:500 11px Inter;opacity:.75;letter-spacing:.04em;text-transform:uppercase;margin-top:2px}
+.hbtn{background:rgba(255,255,255,.12);border:0;border-radius:10px;padding:8px 11px;color:#fff;cursor:pointer;font-weight:500;font-size:13px;text-decoration:none}
+.tabs{display:flex;gap:6px;max-width:1100px;margin:0 auto;padding:0 12px 10px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:1 0 auto;border:0;border-radius:10px;padding:9px 12px;background:rgba(255,255,255,.12);color:#fff;font-weight:600;cursor:pointer;font-size:14px;white-space:nowrap}
+.tabs button.on{background:#f5f2ea;color:var(--green)}
+.tabs button .n{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--gold);color:#1d2420;font-size:11px;margin-left:4px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 10px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:500}
+.btn.primary{background:var(--green);border-color:var(--green);color:#fff}
+.btn.warn{background:var(--amber);border-color:var(--amber);color:#fff}
+.btn.danger{color:var(--red);border-color:#e9c4bf}
+.btn.sm{padding:6px 10px;font-size:13px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer}
+.chip.on{background:var(--green);color:#fff;border-color:var(--green)}
+input[type=text],input[type=number],input[type=date],input[type=time],input[type=datetime-local],input[type=search],select,textarea{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 10px;min-width:0}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--green2);outline-offset:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-bottom:8px}
+.muted{color:var(--muted)}.ink2{color:var(--ink2)}.small{font-size:13px}.grow{flex:1}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill.open{background:var(--blueSoft);color:#1f5aa0}
+.pill.done{background:var(--amberSoft);color:#8a5a12}
+.pill.approved{background:var(--greenSoft);color:var(--green)}
+.pill.pending{background:var(--amberSoft);color:#8a5a12}
+.pill.declined{background:var(--redSoft);color:var(--red)}
+.pill.noted{background:#ecebe6;color:#555}
+.pill.flag{background:var(--redSoft);color:var(--red)}
+.pill.info{background:#ecebe6;color:#555}
+.empty{text-align:center;padding:40px 10px;color:var(--ink2)}
+.cat{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 2px 6px;font-weight:700}
+.banner{background:var(--amberSoft);border:1px solid #efd7a8;color:#6d4a10;border-radius:var(--r);padding:10px 12px;margin:12px 0;font-size:14px}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:6px 0 10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}
+.stat b{display:block;font-size:20px}.stat span{font-size:12px;color:var(--ink2)}
+.seg{display:inline-flex;background:#e9e4d8;border-radius:10px;padding:3px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;padding:7px 13px;border-radius:8px;cursor:pointer;font-weight:600;color:var(--ink2)}
+.seg button.on{background:var(--card);color:var(--green);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.nav{display:flex;align-items:center;gap:6px}
+.nav b{min-width:170px;text-align:center}
+/* clock */
+.clock{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 16px;margin:14px 0 10px;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.05)}
+.clock .st{font-weight:700;font-size:14px;letter-spacing:.04em;text-transform:uppercase}
+.clock .st.on{color:var(--green2)}.clock .st.brk{color:var(--amber)}.clock .st.off{color:var(--muted)}
+.clock .tick{font:700 64px/1.05 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:8px 0 2px;letter-spacing:-.02em}
+.clock .tick.brk{color:var(--amber)}
+.clock .sub{color:var(--ink2);font-size:14px;min-height:20px}
+.clock .bigs{display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+.big{border:0;border-radius:16px;padding:20px 10px;font-size:22px;font-weight:700;cursor:pointer;flex:1;min-width:140px;max-width:300px;box-shadow:0 4px 12px rgba(0,0,0,.12)}
+.big:active{transform:scale(.98)}
+.big.in{background:var(--green);color:#fff}
+.big.brk{background:var(--amber);color:#fff}
+.big.res{background:var(--green2);color:#fff}
+.big.out{background:var(--card);color:var(--red);border:2px solid #e9c4bf;box-shadow:none;font-size:18px}
+.big:disabled{opacity:.5}
+/* rota grid */
+.gridwrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}
+table.rg{border-collapse:collapse;width:100%;min-width:880px;font-size:13px}
+table.rg th,table.rg td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:6px;vertical-align:top}
+table.rg th{background:#f1eee6;font-size:12px;color:var(--ink2);font-weight:600;text-align:left}
+table.rg th.today{background:#e4ece4;color:var(--green)}
+table.rg td.nm{position:sticky;left:0;background:var(--card);font-weight:600;min-width:120px;z-index:1}
+table.rg tr.me td.nm{box-shadow:inset 3px 0 0 var(--gold)}
+table.rg td.c{min-width:105px;cursor:default}
+table.rg td.c.ed{cursor:pointer}
+table.rg td.c.ed:hover{background:#faf7ef}
+table.rg td.tot,table.rg th.tot{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.rg tfoot td{background:#f7f4ec;font-weight:600}
+.sh{display:block;border-radius:8px;padding:4px 6px;margin-bottom:4px;background:var(--greenSoft);color:var(--green);font-weight:600;cursor:pointer;line-height:1.25}
+.sh small{display:block;font-weight:500;color:var(--ink2)}
+.lv{display:block;border-radius:8px;padding:3px 6px;margin-bottom:4px;font-size:12px;font-weight:600}
+.lv.leave{background:var(--blueSoft);color:#1f5aa0}.lv.pending{background:var(--amberSoft);color:#8a5a12}.lv.unavailable{background:#ecebe6;color:#555}
+.add{color:var(--muted);font-size:18px;line-height:1;opacity:0}
+td.c.ed:hover .add{opacity:1}
+/* rows */
+.ent{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:6px;display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center}
+.ent.tap{cursor:pointer}.ent.tap:hover{border-color:#c9c1ad}
+.ent .nm{font-weight:700}
+.ent .hrs{font:700 18px Inter;text-align:right;font-variant-numeric:tabular-nums}
+.ent input[type=checkbox]{width:20px;height:20px}
+.duty{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-bottom:6px}
+.duty.done{background:#f3f6f1}
+.duty.done .dt{text-decoration:line-through;color:var(--ink2)}
+.duty .tk{width:30px;height:30px;border-radius:9px;border:2px solid #c9c1ad;background:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer;flex:none;color:#fff}
+.duty.done .tk{background:var(--green2);border-color:var(--green2)}
+.duty .tk.dis{cursor:default;opacity:.5}
+.duty .dt{font-weight:600}
+.duty select{max-width:150px;padding:6px 8px;font-size:13px}
+.pbar{height:8px;background:#e9e4d8;border-radius:9px;overflow:hidden;margin-top:6px}
+.pbar i{display:block;height:100%;background:var(--green2)}
+table.t{width:100%;border-collapse:collapse;background:var(--card);font-size:13px}
+table.t th,table.t td{padding:8px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.t th{background:#f1eee6;font-weight:600;font-size:12px;color:var(--ink2)}
+table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.t tfoot td{background:#f7f4ec;font-weight:700}
+.tscroll{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r)}
+/* sheet */
+.sheet{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;display:none}
+.sheet.open{display:block}
+.sheet .shead{position:sticky;top:0;z-index:3;background:var(--green);color:#fff}
+.sheet .shead .bar{max-width:760px;margin:0 auto;padding:10px 12px;display:flex;gap:10px;align-items:center}
+.sheet .shead h2{flex:1;margin:0;font:600 17px Fraunces,Georgia,serif}
+.sheet .sbody{max-width:760px;margin:0 auto;padding:12px 12px 140px}
+.sfoot{position:fixed;left:0;right:0;bottom:0;z-index:4;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(0,0,0,.06)}
+.sfoot .bar{max-width:760px;margin:0 auto;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-bottom:10px}
+.fl{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--ink2);font-weight:600}
+.brow{display:flex;gap:6px;align-items:flex-end;margin-bottom:6px;flex-wrap:wrap}
+.days{display:flex;gap:4px;flex-wrap:wrap}
+.days label{display:flex;align-items:center;gap:3px;border:1px solid var(--line);border-radius:8px;padding:4px 7px;font-size:13px;background:#fff;cursor:pointer}
+.log{font-size:13px;border-left:3px solid var(--line);padding:4px 10px;margin:6px 0}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1d2420;color:#fff;padding:10px 16px;border-radius:10px;z-index:900;font-size:14px;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.modalbg{position:fixed;inset:0;background:rgba(20,25,22,.45);z-index:500;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:var(--card);border-radius:14px;padding:18px;max-width:440px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25);max-height:92vh;overflow:auto}
+.modal h3{margin:0 0 8px;font-size:17px}
+.modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
+#login{position:fixed;inset:0;z-index:300;background:var(--green);display:none;align-items:center;justify-content:center;padding:20px}
+#login form{background:var(--card);border-radius:16px;padding:22px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+#login h2{margin:0;font:600 22px Fraunces,Georgia,serif;color:var(--green)}
+#login input{padding:11px 12px;font-size:16px;border:1px solid var(--line);border-radius:9px}
+#lmsg{min-height:18px;font-size:14px;color:var(--red)}
+@media (max-width:560px){header h1{font-size:16px}.clock .tick{font-size:54px}.big{font-size:20px;padding:18px 8px}.nav b{min-width:120px;font-size:14px}}
+@media print{header,.toolbar,.noprint{display:none!important}body{background:#fff}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <a class="hbtn" href="./" title="S&amp;D home" aria-label="S&amp;D home" style="font-size:16px;padding:6px 10px">⌂</a>
+    <h1>The Shepherd and Dog<small>Rota · hours · duties</small></h1>
+    <button class="hbtn" data-a="account" aria-label="Account and sign out" style="padding:8px 10px">👤</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+</header>
+<main class="wrap" id="view"><div class="empty">Loading…</div></main>
+<div class="sheet" id="sheet"></div>
+<div id="login"><form id="lform"><h2>The Shepherd and Dog</h2><div class="ink2 small" style="margin-top:-6px">Rota – staff sign in</div><input type="email" id="lemail" placeholder="Email" autocomplete="username" required><input type="password" id="lpass" placeholder="Password" autocomplete="current-password" required><button class="btn primary" id="lbtn" type="submit">Sign in</button><div id="lmsg"></div></form></div>
+<script>
+const SUPABASE_URL='https://azxjduhdqhothzyypodw.supabase.co';
+const SUPABASE_KEY='sb_publishable_N06ZF3tOxesCmGf907fH4Q_mR9Oc9ms';
+let supa=null;
+
+/* ============ helpers ============ */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dstr=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>dstr(new Date());
+const pdate=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addDays=(s,n)=>{const d=pdate(s);d.setDate(d.getDate()+n);return dstr(d)};
+const daysBetween=(a,b)=>Math.round((pdate(b)-pdate(a))/864e5);
+const monday=s=>{const d=pdate(s);d.setDate(d.getDate()-(d.getDay()+6)%7);return dstr(d)};
+const monthStart=s=>s.slice(0,8)+'01';
+const monthEnd=s=>{const d=pdate(monthStart(s));d.setMonth(d.getMonth()+1);d.setDate(0);return dstr(d)};
+const addMonths=(s,n)=>{const d=pdate(monthStart(s));d.setMonth(d.getMonth()+n);return dstr(d)};
+const nice=s=>s?pdate(s).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
+const niceShort=s=>pdate(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const dayName=s=>pdate(s).toLocaleDateString('en-GB',{weekday:'short'});
+const dm=s=>pdate(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+const tm=iso=>iso?new Date(iso).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'–';
+const dtLocal=iso=>{if(!iso)return '';const d=new Date(iso);return dstr(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes())};
+const fromLocal=v=>v?new Date(v).toISOString():null;
+const hhmm=t=>String(t||'').slice(0,5);
+const toMin=t=>{const [h,m]=hhmm(t).split(':').map(Number);return h*60+m};
+const shiftMins=s=>{let a=toMin(s.start_time),b=toMin(s.end_time);if(b<=a)b+=1440;return b-a};
+const hm=ms=>{const m=Math.max(0,Math.round(ms/6e4));return Math.floor(m/60)+'h '+pad(m%60)+'m'};
+const hrs=ms=>Math.round(ms/36e3)/100;           // hours with 2 decimals
+const hfmt=h=>(Math.round(h*100)/100).toFixed(2);
+const clockFmt=ms=>{const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/3600)+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60)};
+const money=n=>'£'+(Math.round((n||0)*100)/100).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
+const sum=(a,f)=>a.reduce((t,x)=>t+(f?f(x):x),0);
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const SLOTS={open:'Opening',day:'During the day',close:'Closing'};
+const FLAG={away_in:'Clocked in away from the pub',away_out:'Clocked out away from the pub',no_location:'No location given',no_shift:'Not on the rota',manual:'Added by a manager',long:'Over 14 hours'};
+
+function breakMs(e,now=Date.now()){return sum(e.breaks||[],b=>Math.max(0,(b.end?Date.parse(b.end):now)-Date.parse(b.start)))}
+function workMs(e,now=Date.now()){return Math.max(0,(e.clock_out?Date.parse(e.clock_out):now)-Date.parse(e.clock_in)-breakMs(e,now))}
+const onBreak=e=>e&&!e.clock_out&&(e.breaks||[]).some(b=>!b.end);
+
+function toast(m,ms=2800){document.querySelectorAll('.toast').forEach(x=>x.remove());const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),ms)}
+/* modal: resolves with {btn, ...field values} or null. buttons: [[value,label,class]] */
+function modal(html,{ok='OK',cancel='Cancel',danger=false,buttons=null}={}){
+  return new Promise(res=>{
+    const bg=document.createElement('div');bg.className='modalbg';
+    const bs=buttons||[...(cancel?[['0',cancel,'']]:[]),['1',ok,danger?'warn':'primary']];
+    bg.innerHTML=`<div class="modal">${html}<div class="acts">${bs.map(([v,l,c])=>`<button class="btn ${c||''}" data-m="${esc(v)}">${esc(l)}</button>`).join('')}</div></div>`;
+    document.body.appendChild(bg);
+    const f=bg.querySelector('input:not([type=checkbox]),select,textarea');if(f)setTimeout(()=>f.focus(),30);
+    bg.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b&&e.target!==bg)return;
+      const v=b?b.dataset.m:'0';const vals={btn:v};
+      bg.querySelectorAll('[name]').forEach(i=>{if(i.type==='checkbox'){(vals[i.name]=vals[i.name]||[]);if(i.checked)vals[i.name].push(i.value)}else vals[i.name]=i.value});
+      bg.remove();res(v==='0'?null:vals)});
+  });
+}
+async function rpc(name,args){const {data,error}=await supa.rpc(name,args);if(error){toast(niceErr(error),5000);throw error}return data}
+async function q(p){const {data,error}=await p;if(error){toast(niceErr(error),5000);throw error}return data}
+function niceErr(e){const m=(e&&e.message)||String(e);
+  if(/rota_\w+.*does not exist|function public\.rota/i.test(m))return 'Rota is not set up in the database yet – an admin needs to run setup-rota.sql.';
+  if(/row-level security|permission denied/i.test(m))return 'You don\'t have permission to do that.';
+  if(/JWT/i.test(m))return 'Your sign-in has expired – please sign in again.';
+  if(/Failed to fetch|NetworkError/i.test(m))return 'No connection – please try again.';
+  return m}
+function download(filename,data,type){const blob=data instanceof Blob?data:new Blob([data],{type:type||'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+const csvCell=v=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+const toCSV=rows=>'﻿'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
+
+/* ============ state ============ */
+const S={acc:null,P:{},me:null,team:[],settings:null,tab:'today',week:monday(today()),open:null,
+  hoursWeek:monday(today()),hoursWho:'all',dutyDate:today(),dutyEdit:false,leavePast:false,
+  rep:{mode:'week',from:monday(today()),to:addDays(monday(today()),6),detail:false},
+  payOffset:0,payDate:today(),tick:null};
+const tm2name=id=>{const m=S.team.find(x=>x.id===id);return m?m.name:'(removed)'};
+const rotaPeople=()=>S.team.filter(m=>m.role==='admin'||m.can_rota).sort((a,b)=>a.name.localeCompare(b.name));
+const isMine=id=>S.me&&id===S.me.id;
+
+/* ============ login & boot ============ */
+async function boot(){
+  if(!window.supabase){$('#login').style.display='flex';$('#lmsg').textContent='Could not load – check your internet connection and reload.';return}
+  supa=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+  $('#lform').addEventListener('submit',async e=>{
+    e.preventDefault();const b=$('#lbtn');b.disabled=true;$('#lmsg').textContent='Signing in…';
+    const {error}=await supa.auth.signInWithPassword({email:$('#lemail').value.trim(),password:$('#lpass').value});
+    b.disabled=false;if(error){$('#lmsg').textContent=/invalid/i.test(error.message)?'Wrong email or password.':error.message;return}
+    location.reload();
+  });
+  const {data}=await supa.auth.getSession();
+  if(!data||!data.session){$('#login').style.display='flex';return}
+  supa.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.reload()});
+  const {data:acc,error}=await supa.rpc('my_access');
+  if(error||!acc){lockScreen('Rota is not set up yet','An admin needs to run <b>setup-rota.sql</b> in Supabase once.');return}
+  if(!('rota' in acc)){lockScreen('Rota is not set up yet','An admin needs to run <b>setup-rota.sql</b> in Supabase once.');return}
+  if(!acc.rota){lockScreen('No access to Rota',acc.member?'Your account doesn\'t have access to Rota. Ask an admin to switch it on.':'Your login isn\'t linked to a team member yet. Ask an admin.');return}
+  S.acc=acc;S.P=acc.rota_perms||{};S.me={id:acc.id,name:acc.name};
+  const p=new URLSearchParams(location.search);if(p.get('tab'))S.tab=p.get('tab');
+  await loadBase();
+  supa.channel('rota-db').on('postgres_changes',{event:'*',schema:'public'},pl=>{if(/^rota_/.test(pl.table))softRefresh()}).subscribe();
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')softRefresh()});
+  const act=p.get('do');if(act){history.replaceState(null,'',location.pathname);await loadOpen();if(act==='break')await doBreak('start');else if(act==='resume')await doBreak('end')}
+  render();
+}
+function lockScreen(t,msg){$('#view').innerHTML=`<div class="empty"><div style="font-size:40px">🔒</div><h2 style="font:600 20px Fraunces,Georgia,serif;color:var(--green)">${t}</h2><p>${msg}</p><a class="btn" href="./">← S&amp;D home</a></div>`;$('#tabs').innerHTML=''}
+async function loadBase(){
+  const [team,set]=await Promise.all([supa.from('team_members').select('*').order('name'),supa.from('rota_settings').select('*').eq('id',1).maybeSingle()]);
+  S.team=team.data||[];S.settings=set.data||{areas:['Bar','Kitchen','Floor'],radius_m:150};
+}
+let rtTimer=null;function softRefresh(){clearTimeout(rtTimer);rtTimer=setTimeout(()=>{if(!$('#sheet').classList.contains('open')&&!document.querySelector('.modalbg'))render()},400)}
+
+/* ============ tabs ============ */
+function tabsList(){return [['today','Today'],['rota','Rota'],['hours','Hours'],['leave','Leave'],['duties','Duties'],...(S.P.reports?[['reports','Reports']]:[]),...(S.P.pay?[['pay','£ Pay']]:[])]}
+function drawTabs(){$('#tabs').innerHTML=tabsList().map(([t,l])=>`<button class="${S.tab===t?'on':''}" data-a="tab" data-t="${t}">${l}<span class="n" id="n-${t}" style="display:none"></span></button>`).join('');badges()}
+async function badges(){
+  try{if(S.P.approve){const {count}=await supa.from('rota_time').select('id',{count:'exact',head:true}).eq('status','done');setN('hours',count)}
+    if(S.P.leave){const {count}=await supa.from('rota_leave').select('id',{count:'exact',head:true}).eq('status','pending');setN('leave',count)}}catch(_){}
+}
+function setN(t,n){const el=document.getElementById('n-'+t);if(el){el.textContent=n||'';el.style.display=n?'':'none'}}
+async function render(){
+  if(!tabsList().some(([t])=>t===S.tab))S.tab='today';
+  drawTabs();clearInterval(S.tick);S.tick=null;
+  const v={today:vToday,rota:vRota,hours:vHours,leave:vLeave,duties:vDuties,reports:vReports,pay:vPay}[S.tab];
+  try{await v()}catch(e){console.error(e);$('#view').innerHTML=`<div class="banner">Could not load: ${esc(niceErr(e))}</div>`}
+}
+
+/* ============ TODAY: clock in / break / clock out ============ */
+async function loadOpen(){const r=await supa.from('rota_time').select('*').eq('member_id',S.me.id).is('clock_out',null).maybeSingle();S.open=r.data||null;return S.open}
+async function vToday(){
+  const td=today();
+  const [open,shifts,duties,onNow]=await Promise.all([
+    loadOpen(),
+    supa.from('rota_shifts').select('*').eq('member_id',S.me.id).gte('shift_date',td).lte('shift_date',addDays(td,6)).order('shift_date').order('start_time'),
+    supa.rpc('rota_make_duties',{p_date:td}).then(()=>supa.from('rota_duties').select('*').eq('duty_date',td).eq('member_id',S.me.id).order('sort')),
+    S.P.view_all||S.P.approve?supa.from('rota_time').select('*').is('clock_out',null):Promise.resolve({data:[]}),
+  ]);
+  const my=(shifts.data||[]);const todays=my.filter(s=>s.shift_date===td);
+  const md=duties.data||[];
+  let h='';
+  if(S.P.pay&&S.settings&&S.settings.pub_lat==null)h+=`<div class="banner">📍 <b>Set the pub's location</b> so clock-ins away from the pub get flagged. Do this while you are <b>in the pub</b>. <button class="btn sm" data-a="setLoc" style="margin-left:6px">Set pub location = here</button></div>`;
+  h+=`<div class="clock" id="clock">${clockHTML(todays)}</div>`;
+  if(S.P.pay&&S.settings&&S.settings.pub_lat!=null)h+=`<p class="small muted" style="text-align:center;margin:0 0 6px">Clock-ins more than ${S.settings.radius_m} m from the pub are flagged for the manager. <a href="#" data-a="setLoc">Change pub location</a></p>`;
+  h+=`<div class="cat">My duties today${md.length?` · ${md.filter(d=>d.done).length}/${md.length} done`:''}</div>`;
+  h+=md.length?md.map(dutyRow).join(''):`<div class="card small ink2">No duties given to you today.</div>`;
+  h+=`<div class="cat">My shifts – next 7 days</div>`;
+  h+=my.length?my.map(s=>`<div class="card" style="display:flex;justify-content:space-between;gap:8px"><span><b>${niceShort(s.shift_date)}</b>${s.shift_date===td?' <span class="pill approved">Today</span>':''}<br><span class="small ink2">${esc(s.area||'')}${s.note?' · '+esc(s.note):''}</span></span><b>${hhmm(s.start_time)}–${hhmm(s.end_time)}</b></div>`).join('')
+    :`<div class="card small ink2">No published shifts for you in the next 7 days.</div>`;
+  const now=(onNow.data||[]).filter(e=>e.member_id!==S.me.id);
+  if(S.P.view_all||S.P.approve){h+=`<div class="cat">On shift now</div>`+(now.length?now.map(e=>`<div class="card" style="display:flex;justify-content:space-between"><span><b>${esc(tm2name(e.member_id))}</b> <span class="small ink2">since ${tm(e.clock_in)}</span> ${onBreak(e)?'<span class="pill pending">On break</span>':''}${flagPills(e)}</span><b>${hm(workMs(e))}</b></div>`).join(''):`<div class="card small ink2">Nobody else is clocked in.</div>`)}
+  $('#view').innerHTML=h;
+  startTick();
+}
+function clockHTML(todays){
+  const e=S.open;
+  const shiftTxt=todays.length?'Your shift today: '+todays.map(s=>`<b>${hhmm(s.start_time)}–${hhmm(s.end_time)}</b>${s.area?' '+esc(s.area):''}`).join(', '):'You are not on the rota today';
+  if(!e)return `<div class="st off">Not clocked in</div><div class="tick" style="color:var(--muted)">0:00:00</div><div class="sub">${shiftTxt}</div>
+    <div class="bigs"><button class="big in" data-a="clockIn">▶ Clock in</button></div>`;
+  const br=onBreak(e);
+  return `<div class="st ${br?'brk':'on'}">${br?'☕ On break':'● On shift'}</div>
+    <div class="tick ${br?'brk':''}" id="tick">${clockFmt(br?curBreakMs(e):workMs(e))}</div>
+    <div class="sub" id="tsub">${tickSub(e)}</div>
+    <div class="bigs">${br?`<button class="big res" data-a="brkEnd">▶ Resume</button>`:`<button class="big brk" data-a="brkStart">☕ Break</button>`}
+    <button class="big out" data-a="clockOut">■ Clock out</button></div>
+    ${'Notification' in window&&Notification.permission!=='granted'?`<p class="small muted" style="margin:12px 0 0"><a href="#" data-a="notifOn">Show a Break button in my phone's notifications</a></p>`:''}`;
+}
+const curBreakMs=e=>{const b=(e.breaks||[]).find(x=>!x.end);return b?Date.now()-Date.parse(b.start):0};
+function tickSub(e){const br=onBreak(e);return `Clocked in at <b>${tm(e.clock_in)}</b> · ${br?'worked '+hm(workMs(e))+' · breaks '+hm(breakMs(e)):'breaks '+hm(breakMs(e))}`}
+function startTick(){clearInterval(S.tick);if(!S.open)return;S.tick=setInterval(()=>{const t=document.getElementById('tick');if(!t||!S.open){clearInterval(S.tick);return}
+  const br=onBreak(S.open);t.textContent=clockFmt(br?curBreakMs(S.open):workMs(S.open));const s=document.getElementById('tsub');if(s&&Date.now()%60000<1000)s.innerHTML=tickSub(S.open)},1000)}
+function getPos(){return new Promise(res=>{if(!navigator.geolocation)return res(null);let done=false;const fin=v=>{if(!done){done=true;res(v)}};
+  setTimeout(()=>fin(null),9000);
+  navigator.geolocation.getCurrentPosition(p=>fin({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}),()=>fin(null),{enableHighAccuracy:true,timeout:8000,maximumAge:60000})})}
+async function clockIn(btn){
+  btn.disabled=true;btn.textContent='Getting location…';
+  const pos=await getPos();
+  try{S.open=await rpc('rota_clock_in',{p_lat:pos&&pos.lat,p_lng:pos&&pos.lng});
+    toast(pos?'Clocked in at '+tm(S.open.clock_in):'Clocked in – location was off, so the manager will see a ⚠',4000);
+    await shiftNotif();
+    if('Notification' in window&&Notification.permission==='default')setTimeout(askNotif,800);
+  }catch(_){}
+  render();
+}
+async function clockOut(){
+  const e=S.open;if(!e)return;
+  if(!await modal(`<h3>Clock out?</h3><p class="ink2">You have worked <b>${hm(workMs(e))}</b> since ${tm(e.clock_in)}${breakMs(e)?` (breaks ${hm(breakMs(e))})`:''}.</p>`,{ok:'Clock out'}))return;
+  const pos=await getPos();
+  try{const r=await rpc('rota_clock_out',{p_lat:pos&&pos.lat,p_lng:pos&&pos.lng});S.open=null;closeShiftNotif();toast('Clocked out – '+hm(workMs(r))+' worked',4000)}catch(_){}
+  render();
+}
+async function doBreak(a){
+  if(!S.open){toast('You are not clocked in');return}
+  try{S.open=await rpc('rota_break',{p_action:a});toast(a==='start'?'Break started – enjoy!':'Welcome back – break ended');shiftNotif()}catch(_){}
+  if(S.tab==='today')render();
+}
+/* a notification with Break / Resume buttons, shown on the lock screen while on shift (Android) */
+async function swReg(){if(!('serviceWorker' in navigator))return null;return Promise.race([navigator.serviceWorker.ready,new Promise(r=>setTimeout(()=>r(null),3000))])}
+async function shiftNotif(){
+  try{if(!S.open||!('Notification' in window)||Notification.permission!=='granted')return;const reg=await swReg();if(!reg)return;
+    const br=onBreak(S.open);
+    await reg.showNotification(br?'☕ On break':'● On shift',{body:br?`Break started ${tm((S.open.breaks||[]).find(b=>!b.end).start)} · tap Resume when you're back`:`Clocked in at ${tm(S.open.clock_in)} · tap Break when you stop`,
+      tag:'rota-shift',renotify:false,silent:true,requireInteraction:true,timestamp:Date.parse(S.open.clock_in),icon:'rota-192.png',badge:'icon-192.png',
+      actions:br?[{action:'resume',title:'▶ Resume'}]:[{action:'break',title:'☕ Break'}],
+      data:{url:'rota.html',actions:{break:'rota.html?do=break',resume:'rota.html?do=resume'}}});
+  }catch(e){console.warn(e)}
+}
+async function closeShiftNotif(){try{const reg=await swReg();if(reg)(await reg.getNotifications({tag:'rota-shift'})).forEach(n=>n.close())}catch(_){}}
+async function askNotif(){
+  if(!await modal(`<h3>Break button in notifications?</h3><p class="ink2">While you're on shift, a notification can stay on your phone with a <b>☕ Break</b> / <b>▶ Resume</b> button, so you don't have to find the app.</p>`,{ok:'Yes, turn on',cancel:'Not now'}))return;
+  try{const p=await Notification.requestPermission();if(p==='granted'){await shiftNotif();toast('Done – look in your notifications')}else toast('Notifications are blocked for this app in your phone settings',5000)}catch(_){}
+  render();
+}
+async function setLoc(){
+  const r=await modal(`<h3>Set the pub's location</h3><p class="ink2">Only do this while you are <b>inside the pub</b>. Your phone's current location becomes the pub's location.</p><label class="fl">Flag clock-ins further away than (metres)<input type="number" name="r" value="${S.settings.radius_m||150}" min="30" step="10"></label>`,{ok:'Use my location'});
+  if(!r)return;toast('Getting location…');const pos=await getPos();
+  if(!pos){toast('Could not get your location – allow location for this app and try again',5000);return}
+  try{await rpc('rota_set_location',{p_lat:pos.lat,p_lng:pos.lng,p_radius:parseInt(r.r)||150});await loadBase();toast(`Pub location saved (accurate to about ${Math.round(pos.acc)} m)`,4000)}catch(_){}
+  render();
+}
+
+/* ============ ROTA: weekly grid ============ */
+async function vRota(){
+  const w=S.week,we=addDays(w,6),ed=!!S.P.edit;
+  const [sh,lv,wk,pay]=await Promise.all([
+    supa.from('rota_shifts').select('*').gte('shift_date',w).lte('shift_date',we).order('start_time'),
+    supa.from('rota_leave').select('*').lte('start_date',we).gte('end_date',w).neq('status','declined'),
+    supa.from('rota_weeks').select('*').eq('week_start',w).maybeSingle(),
+    S.P.pay?supa.from('rota_pay').select('*'):Promise.resolve({data:[]})]);
+  if(sh.error)throw sh.error;
+  const shifts=sh.data||[],leave=lv.data||[],pub=wk.data&&wk.data.published_at;
+  S.rotaCache={shifts,leave};
+  const payBy=Object.fromEntries((pay.data||[]).map(p=>[p.member_id,p]));
+  let people=rotaPeople();if(!ed)people=people.filter(m=>m.can_rota||shifts.some(s=>s.member_id===m.id));
+  const days=[...Array(7)].map((_,i)=>addDays(w,i)),td=today();
+  let h=`<div class="toolbar"><div class="nav"><button class="btn sm" data-a="wk" data-n="-7">◀</button><b>${dm(w)} – ${nice(we)}</b><button class="btn sm" data-a="wk" data-n="7">▶</button></div>
+    ${w!==monday(td)?'<button class="btn sm" data-a="wk" data-n="0">This week</button>':''}<span class="grow"></span>
+    ${ed?`<span class="pill ${pub?'approved':'pending'}">${pub?'✓ Published':'Draft – staff can\'t see it yet'}</span>`:''}
+    ${ed?`<button class="btn sm" data-a="copyWeek">⧉ Copy last week</button><button class="btn sm" data-a="areas">Areas</button><button class="btn sm ${pub?'':'primary'}" data-a="publish">${pub?'Unpublish':'Publish to staff'}</button>`:''}
+    <button class="btn sm" data-a="rotaPdf">⬇ PDF</button></div>`;
+  if(!ed&&!pub)h+=`<div class="empty">The rota for this week hasn't been published yet.</div>`;
+  else{
+    let cost=0;
+    h+=`<div class="gridwrap"><table class="rg"><thead><tr><th>Staff</th>${days.map(d=>`<th class="${d===td?'today':''}">${dayName(d)} ${pdate(d).getDate()}</th>`).join('')}<th class="tot">Hours${S.P.pay?' · £':''}</th></tr></thead><tbody>`;
+    for(const m of people){
+      const mine=shifts.filter(s=>s.member_id===m.id);const mins=sum(mine,shiftMins);
+      let c='';const p=payBy[m.id];
+      if(S.P.pay&&p){c=p.pay_mode==='salary'?Number(p.annual_salary)/52:mins/60*Number(p.hourly_rate);cost+=c}
+      h+=`<tr class="${isMine(m.id)?'me':''}"><td class="nm">${esc(m.name)}</td>${days.map(d=>{
+        const ss=mine.filter(s=>s.shift_date===d);const ll=leave.filter(l=>l.member_id===m.id&&l.start_date<=d&&l.end_date>=d);
+        return `<td class="c ${ed?'ed':''}" ${ed?`data-a="cell" data-m="${m.id}" data-d="${d}"`:''}>${ll.map(l=>`<span class="lv ${l.kind==='leave'?(l.status==='approved'?'leave':'pending'):'unavailable'}">${l.kind==='leave'?(l.status==='approved'?'🌴 Leave':'⏳ Leave asked'):'⛔ Unavailable'}${l.from_time?' '+hhmm(l.from_time)+'–'+hhmm(l.to_time):''}</span>`).join('')}
+          ${ss.map(s=>`<span class="sh" data-a="${ed?'shift':''}" data-id="${s.id}">${hhmm(s.start_time)}–${hhmm(s.end_time)}<small>${esc(s.area||'')}${s.note?' · '+esc(s.note):''}</small></span>`).join('')}${ed&&!ss.length?'<span class="add">+</span>':''}</td>`}).join('')}
+        <td class="tot">${hfmt(mins/60)}${S.P.pay?`<br><span class="small ink2">${p?money(c)+(p.pay_mode==='salary'?' <span title="weekly share of salary">(sal.)</span>':''):'no pay set'}</span>`:''}</td></tr>`;
+    }
+    h+=`</tbody><tfoot><tr><td class="nm">Total</td>${days.map(d=>`<td class="tot">${hfmt(sum(shifts.filter(s=>s.shift_date===d),shiftMins)/60)} h</td>`).join('')}<td class="tot">${hfmt(sum(shifts,shiftMins)/60)} h${S.P.pay?`<br>${money(cost)}`:''}</td></tr></tfoot></table></div>`;
+    if(ed)h+=`<p class="small muted">Tap a day to add a shift, tap a shift to change it. Staff only see the week once it is published; changes after that show straight away.${S.P.pay?' £ is planned wage cost (admins only): hourly staff × planned hours, salaried staff at a weekly share of salary.':''}</p>`;
+  }
+  $('#view').innerHTML=h;
+}
+async function shiftModal(s,memberId,date){
+  const isNew=!s;const areas=S.settings.areas||[];
+  s=s||{member_id:memberId,shift_date:date,start_time:S.lastShift?S.lastShift.start:'10:00',end_time:S.lastShift?S.lastShift.end:'16:00',area:S.lastShift?S.lastShift.area:(areas[0]||''),note:''};
+  const ll=(S.rotaCache.leave||[]).filter(l=>l.member_id===s.member_id&&l.start_date<=s.shift_date&&l.end_date>=s.shift_date);
+  const r=await modal(`<h3>${isNew?'Add shift':'Change shift'} – ${esc(tm2name(s.member_id))}</h3><p class="small ink2" style="margin-top:-4px">${niceShort(s.shift_date)}</p>
+    ${ll.length?`<div class="banner" style="margin:0 0 10px">${ll.map(l=>l.kind==='leave'?`🌴 Leave ${l.status==='approved'?'approved':'requested'} on this day`:'⛔ Marked unavailable'+(l.from_time?` ${hhmm(l.from_time)}–${hhmm(l.to_time)}`:'')).join('<br>')}${ll.some(l=>l.note)?'<br><i>'+ll.map(l=>esc(l.note)).filter(Boolean).join('; ')+'</i>':''}</div>`:''}
+    <div class="fields"><label class="fl">Start<input type="time" name="start" value="${hhmm(s.start_time)}"></label><label class="fl">Finish<input type="time" name="end" value="${hhmm(s.end_time)}"></label></div>
+    <div class="fields"><label class="fl">Area<select name="area"><option value="">–</option>${[...new Set([...areas,s.area].filter(Boolean))].map(a=>`<option ${a===s.area?'selected':''}>${esc(a)}</option>`).join('')}</select></label><label class="fl">Note<input type="text" name="note" value="${esc(s.note||'')}" placeholder="optional"></label></div>
+    ${isNew?`<div class="fl">Also add the same shift on<div class="days">${[...Array(7)].map((_,i)=>{const d=addDays(S.week,i);return d===s.shift_date?'':`<label><input type="checkbox" name="also" value="${d}">${DAYS[i]}</label>`}).join('')}</div></div>`:''}
+    <p class="small muted">A finish earlier than the start means the shift ends after midnight.</p>`,
+    {buttons:[...(isNew?[]:[['del','Delete','danger']]),['0','Cancel',''],['save',isNew?'Add shift':'Save','primary']]});
+  if(!r)return;
+  if(r.btn==='del'){await q(supa.from('rota_shifts').delete().eq('id',s.id));toast('Shift removed');render();return}
+  if(!r.start||!r.end){toast('Enter a start and finish time');return}
+  if(r.start===r.end){toast('Start and finish can\'t be the same');return}
+  S.lastShift={start:r.start,end:r.end,area:r.area};
+  const row={member_id:s.member_id,start_time:r.start,end_time:r.end,area:r.area,note:r.note.trim(),updated_at:new Date().toISOString()};
+  if(isNew){await q(supa.from('rota_shifts').insert([s.shift_date,...(r.also||[])].map(d=>({...row,shift_date:d}))))}
+  else await q(supa.from('rota_shifts').update(row).eq('id',s.id));
+  toast(isNew?'Shift added':'Shift saved');render();
+}
+async function copyWeek(){
+  const prev=addDays(S.week,-7);
+  const {data}=await supa.from('rota_shifts').select('*').gte('shift_date',prev).lte('shift_date',addDays(prev,6));
+  if(!data||!data.length){toast('Last week has no shifts to copy');return}
+  const have=(S.rotaCache.shifts||[]).length;
+  if(!await modal(`<h3>Copy last week?</h3><p class="ink2">Adds last week's <b>${data.length} shifts</b> to this week.${have?` This week already has ${have} shifts – they are kept, so check for doubles.`:''}</p>`,{ok:'Copy shifts'}))return;
+  const ids=new Set(S.team.map(m=>m.id));
+  await q(supa.from('rota_shifts').insert(data.filter(s=>ids.has(s.member_id)).map(s=>({member_id:s.member_id,shift_date:addDays(s.shift_date,7),start_time:s.start_time,end_time:s.end_time,area:s.area,note:s.note}))));
+  toast('Copied – not published yet');render();
+}
+async function publish(){
+  const {data}=await supa.from('rota_weeks').select('*').eq('week_start',S.week).maybeSingle();
+  const on=!(data&&data.published_at);
+  if(!on&&!await modal(`<h3>Unpublish this week?</h3><p class="ink2">Staff won't see this week's rota until you publish it again.</p>`,{ok:'Unpublish'}))return;
+  await q(supa.from('rota_weeks').upsert({week_start:S.week,published_at:on?new Date().toISOString():null,published_by:S.me.name}));
+  toast(on?'Published – staff can now see this week':'Unpublished');render();
+}
+async function editAreas(){
+  const r=await modal(`<h3>Areas</h3><p class="small ink2">Used for shifts and to give out daily duties. One per line.</p><textarea name="a" rows="6" style="width:100%">${esc((S.settings.areas||[]).join('\n'))}</textarea>`,{ok:'Save'});
+  if(!r)return;await rpc('rota_set_areas',{p_areas:r.a.split(/\n|,/).map(x=>x.trim()).filter(Boolean)});await loadBase();toast('Areas saved');render();
+}
+function rotaPdf(){
+  if(!window.jspdf){toast('PDF tool could not load – check your connection.');return}
+  const {shifts,leave}=S.rotaCache||{shifts:[],leave:[]};const days=[...Array(7)].map((_,i)=>addDays(S.week,i));
+  const people=rotaPeople().filter(m=>m.can_rota||shifts.some(s=>s.member_id===m.id));
+  const {jsPDF}=window.jspdf;const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+  doc.setFontSize(15);doc.text('The Shepherd and Dog – Rota',14,15);doc.setFontSize(10);doc.text(`Week ${nice(S.week)} – ${nice(addDays(S.week,6))}`,14,21);
+  const body=people.map(m=>[m.name,...days.map(d=>[...leave.filter(l=>l.member_id===m.id&&l.start_date<=d&&l.end_date>=d).map(l=>l.kind==='leave'?'Leave':'Unavailable'),...shifts.filter(s=>s.member_id===m.id&&s.shift_date===d).map(s=>`${hhmm(s.start_time)}-${hhmm(s.end_time)}${s.area?' '+s.area:''}`)].join('\n')),hfmt(sum(shifts.filter(s=>s.member_id===m.id),shiftMins)/60)]);
+  doc.autoTable({startY:26,head:[['Staff',...days.map(d=>dayName(d)+' '+pdate(d).getDate()),'Hours']],body,styles:{fontSize:9,cellPadding:2},headStyles:{fillColor:[36,67,47]},columnStyles:{8:{halign:'right'}}});
+  download(`Rota ${S.week}.pdf`,doc.output('blob'),'application/pdf');
+}
+
+/* ============ HOURS: approve & correct ============ */
+async function vHours(){
+  const w=S.hoursWeek,we=addDays(w,6),all=S.P.view_all||S.P.approve||S.P.correct||S.P.reports;
+  let qt=supa.from('rota_time').select('*').gte('work_date',w).lte('work_date',we).order('clock_in');
+  if(!all||S.hoursWho!=='all')qt=qt.eq('member_id',all?S.hoursWho:S.me.id);
+  const [en,sh]=await Promise.all([qt,supa.from('rota_shifts').select('*').gte('shift_date',w).lte('shift_date',we)]);
+  if(en.error)throw en.error;
+  const ents=en.data||[];S.hoursCache={ents,shifts:sh.data||[]};
+  const ready=ents.filter(e=>e.status==='done');
+  let h=`<div class="toolbar"><div class="nav"><button class="btn sm" data-a="hwk" data-n="-7">◀</button><b>${dm(w)} – ${nice(we)}</b><button class="btn sm" data-a="hwk" data-n="7">▶</button></div>
+    ${w!==monday(today())?'<button class="btn sm" data-a="hwk" data-n="0">This week</button>':''}
+    ${all?`<select data-k="hoursWho"><option value="all">Everyone</option>${rotaPeople().map(m=>`<option value="${m.id}" ${S.hoursWho===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select>`:''}
+    <span class="grow"></span>${S.P.correct?'<button class="btn sm" data-a="addEntry">+ Add missing hours</button>':''}
+    ${S.P.approve&&ready.length?`<button class="btn sm primary" data-a="approveSel">✓ Approve selected</button>`:''}</div>`;
+  h+=`<div class="summary"><div class="stat"><b>${hfmt(hrs(sum(ents,e=>workMs(e))))}</b><span>hours worked</span></div><div class="stat"><b>${hfmt(hrs(sum(ents.filter(e=>e.status==='approved'),e=>workMs(e))))}</b><span>approved</span></div>
+    <div class="stat"><b>${ready.length}</b><span>waiting for approval</span></div><div class="stat"><b>${ents.filter(e=>e.flags&&e.flags.length).length}</b><span>flagged ⚠</span></div></div>`;
+  if(!ents.length)h+=`<div class="empty">No clocked hours this week.</div>`;
+  if(S.P.approve&&ready.length)h+=`<label class="small ink2" style="display:flex;gap:6px;align-items:center;margin:0 2px 6px"><input type="checkbox" data-a="selAll"> Select all waiting for approval (flagged ⚠ ones need a look first)</label>`;
+  let day='';
+  for(const e of ents){
+    if(e.work_date!==day){day=e.work_date;h+=`<div class="cat">${niceShort(day)}</div>`}
+    const plan=S.hoursCache.shifts.filter(s=>s.member_id===e.member_id&&s.shift_date===e.work_date);
+    h+=`<div class="ent tap" data-a="entry" data-id="${e.id}">
+      <span>${S.P.approve&&e.status==='done'?`<input type="checkbox" class="sel" value="${e.id}" ${e.flags&&e.flags.length?'':'data-clean="1"'} onclick="event.stopPropagation()">`:''}</span>
+      <span><span class="nm">${esc(tm2name(e.member_id))}</span> <span class="pill ${e.status}">${e.status==='open'?(onBreak(e)?'On break':'On shift'):e.status==='done'?'To approve':'✓ Approved'}</span>${e.edited_at?' <span class="pill info">Corrected</span>':''}${flagPills(e)}<br>
+      <span class="small ink2">${tm(e.clock_in)} – ${e.clock_out?tm(e.clock_out):'now'}${breakMs(e)?' · break '+hm(breakMs(e)):''}${plan.length?' · rota '+plan.map(s=>hhmm(s.start_time)+'–'+hhmm(s.end_time)).join(', '):''}</span></span>
+      <span class="hrs">${hm(workMs(e))}</span></div>`;
+  }
+  $('#view').innerHTML=h;
+}
+const FLAG_SHORT={away_in:'Away (in)',away_out:'Away (out)',no_location:'No location',no_shift:'Not on rota',manual:'Added by manager',long:'14h+'};
+function flagPills(e){return (e.flags||[]).map(f=>f==='manual'?` <span class="pill info" title="${esc(FLAG[f])}">✎ ${FLAG_SHORT[f]}</span>`
+  :` <span class="pill flag" title="${esc(FLAG[f]||f)}">⚠ ${esc(FLAG_SHORT[f]||f)}</span>`).join('')}
+async function approveSel(){
+  const ids=[...document.querySelectorAll('.sel:checked')].map(x=>x.value);
+  if(!ids.length){toast('Tick the entries to approve first');return}
+  const n=await rpc('rota_approve',{p_ids:ids,p_on:true});toast(`${n} approved`);render();
+}
+
+/* entry detail sheet: view, approve, correct, history */
+let E=null;
+async function openEntry(e,isNew){
+  if(isNew){const wd=S.hoursWeek<=today()&&today()<=addDays(S.hoursWeek,6)?today():S.hoursWeek;
+    E={isNew:true,member_id:S.hoursWho!=='all'?S.hoursWho:'',work_date:wd,clock_in:new Date(pdate(wd).setHours(10)).toISOString(),clock_out:new Date(pdate(wd).setHours(16)).toISOString(),breaks:[],flags:[]}}
+  else E={...e,breaks:(e.breaks||[]).map(b=>({...b}))};
+  E.log=isNew?[]:((await supa.from('rota_time_log').select('*').eq('entry_id',e.id).order('at')).data||[]);
+  drawEntry();
+}
+function drawEntry(){
+  const c=!!S.P.correct;const plan=(S.hoursCache.shifts||[]).filter(s=>s.member_id===E.member_id&&s.shift_date===E.work_date);
+  const ro=v=>c?'':'disabled';
+  $('#sheet').innerHTML=`<div class="shead"><div class="bar"><button class="hbtn" data-a="closeSheet">← Back</button><h2>${E.isNew?'Add missing hours':esc(tm2name(E.member_id))+' · '+niceShort(E.work_date)}</h2></div></div>
+  <div class="sbody">
+    ${E.isNew?`<label class="fl" style="margin-bottom:10px">Team member<select data-e="member_id"><option value="">Choose…</option>${rotaPeople().map(m=>`<option value="${m.id}" ${E.member_id===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>`:
+      `<p style="margin:0 0 10px"><span class="pill ${E.status}">${E.status==='open'?'On shift':E.status==='done'?'Waiting for approval':'✓ Approved by '+esc(E.approved_by)}</span>${flagPills(E)}</p>
+       ${(E.flags||[]).length?`<div class="banner" style="margin-top:0">${E.flags.map(f=>'⚠ '+esc(FLAG[f]||f)+(f==='away_in'&&E.in_dist!=null?` – ${dist(E.in_dist)} away`:f==='away_out'&&E.out_dist!=null?` – ${dist(E.out_dist)} away`:'')).join('<br>')}</div>`:''}
+       ${plan.length?`<p class="small ink2">On the rota: ${plan.map(s=>hhmm(s.start_time)+'–'+hhmm(s.end_time)+' '+esc(s.area||'')).join(', ')}</p>`:''}`}
+    <div class="fields"><label class="fl">Clock in<input type="datetime-local" data-e="clock_in" value="${dtLocal(E.clock_in)}" ${ro()}></label><label class="fl">Clock out<input type="datetime-local" data-e="clock_out" value="${dtLocal(E.clock_out)}" ${ro()}></label></div>
+    <div class="fl" style="margin-bottom:4px">Breaks (unpaid)</div>
+    ${E.breaks.map((b,i)=>`<div class="brow"><label class="fl">Start<input type="datetime-local" data-b="${i}" data-f="start" value="${dtLocal(b.start)}" ${ro()}></label><label class="fl">End<input type="datetime-local" data-b="${i}" data-f="end" value="${dtLocal(b.end)}" ${ro()}></label>${c?`<button class="btn sm danger" data-a="delBrk" data-i="${i}">✕</button>`:''}</div>`).join('')||'<p class="small muted" style="margin:0 0 6px">No breaks.</p>'}
+    ${c?`<button class="btn sm" data-a="addBrk">+ Add break</button>`:''}
+    <div class="card" style="margin-top:12px"><b id="eTot">${hm(workMs(entryFromForm()||E))}</b> <span class="ink2">worked</span></div>
+    ${c?`<label class="fl" style="margin-top:10px">Reason for the change (kept in the history)<input type="text" data-e="reason" value="${esc(E.reason||'')}" placeholder="e.g. forgot to clock out at 23:00"></label>`:''}
+    ${!E.isNew&&(E.orig_in||E.log.length)?`<div class="cat">History</div>
+      ${E.orig_in?`<div class="log"><b>As clocked:</b> ${tm(E.orig_in)} – ${E.orig_out?tm(E.orig_out):'…'}${E.orig_breaks&&E.orig_breaks.length?' · '+E.orig_breaks.length+' break(s)':''}</div>`:''}
+      ${E.log.map(l=>`<div class="log"><b>${esc(l.by_name)}</b> ${({correct:'corrected the times',add:'added these hours',approve:'approved',unapprove:'took back approval',delete:'removed'})[l.action]||l.action} · ${new Date(l.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}${l.reason?`<br><i>“${esc(l.reason)}”</i>`:''}${l.before&&l.after?`<br><span class="small ink2">${tm(l.before.in)}–${tm(l.before.out)} → ${tm(l.after.in)}–${tm(l.after.out)}</span>`:''}</div>`).join('')}`:''}
+  </div>
+  <div class="sfoot"><div class="bar">
+    ${!E.isNew&&c?'<button class="btn danger" data-a="delEntry">Remove</button><span class="grow"></span>':''}
+    ${!E.isNew&&S.P.approve&&E.status==='done'?'<button class="btn" data-a="approveOne">✓ Approve</button>':''}
+    ${!E.isNew&&S.P.approve&&E.status==='approved'?'<button class="btn" data-a="unapproveOne">Take back approval</button>':''}
+    ${c?`<button class="btn primary" data-a="saveEntry">${E.isNew?'Add hours':'Save correction'}</button>`:'<button class="btn" data-a="closeSheet">Close</button>'}
+  </div></div>`;
+  $('#sheet').classList.add('open');document.body.style.overflow='hidden';
+}
+const dist=m=>m>=1000?(m/1000).toFixed(1)+' km':m+' m';
+function entryFromForm(){try{const x={...E,breaks:E.breaks.filter(b=>b.start)};return x.clock_in?x:null}catch(_){return null}}
+function closeSheet(){$('#sheet').classList.remove('open');$('#sheet').innerHTML='';document.body.style.overflow='';E=null;render()}
+async function saveEntry(){
+  if(E.isNew&&!E.member_id){toast('Choose who these hours are for');return}
+  if(!E.clock_in){toast('Enter the clock-in time');return}
+  if(!(E.reason||'').trim()){toast('Please give a reason for the change');return}
+  const bad=E.breaks.find(b=>!b.start||(b.end&&Date.parse(b.end)<=Date.parse(b.start))||Date.parse(b.start)<Date.parse(E.clock_in)||(E.clock_out&&b.end&&Date.parse(b.end)>Date.parse(E.clock_out)));
+  if(bad){toast('Each break must have a start, end after its start, and sit inside the shift');return}
+  try{await rpc('rota_correct',{p_id:E.isNew?null:E.id,p_member:E.member_id,p_in:E.clock_in,p_out:E.clock_out||null,p_breaks:E.breaks.map(b=>({start:b.start,end:b.end||null})),p_reason:E.reason.trim()});
+    toast(E.isNew?'Hours added':'Correction saved – needs approving again');closeSheet()}catch(_){}
+}
+
+/* ============ LEAVE ============ */
+async function vLeave(){
+  const td=today(),seeAll=S.P.view_all||S.P.edit||S.P.leave;
+  let qt=supa.from('rota_leave').select('*').order('start_date');
+  if(!S.leavePast)qt=qt.gte('end_date',td);
+  const {data,error}=await qt;if(error)throw error;
+  const all=data||[];const mine=all.filter(l=>isMine(l.member_id));const pending=all.filter(l=>l.status==='pending'&&!isMine(l.member_id));
+  let h=`<div class="toolbar"><button class="btn primary" data-a="addLeave" data-k="leave">🌴 Request leave</button><button class="btn" data-a="addLeave" data-k="unavailable">⛔ I'm unavailable</button><span class="grow"></span>
+    <label class="small ink2"><input type="checkbox" data-a="leavePast" ${S.leavePast?'checked':''}> Show past</label></div>
+    <p class="small ink2" style="margin:0 2px 10px"><b>Leave</b> (holiday) needs a manager's OK. <b>Unavailable</b> is just a note so you aren't put on the rota.</p>`;
+  if(S.P.leave&&pending.length)h+=`<div class="cat">Waiting for your decision</div>`+pending.map(l=>leaveRow(l,true)).join('');
+  h+=`<div class="cat">Mine</div>`+(mine.length?mine.map(l=>leaveRow(l,false)).join(''):`<div class="card small ink2">Nothing booked.</div>`);
+  if(seeAll){const others=all.filter(l=>!isMine(l.member_id)&&!(S.P.leave&&l.status==='pending'));h+=`<div class="cat">Everyone else</div>`+(others.length?others.map(l=>leaveRow(l,false)).join(''):`<div class="card small ink2">Nothing booked.</div>`)}
+  $('#view').innerHTML=h;
+}
+function leaveRow(l,decide){
+  const st={pending:'⏳ Waiting',approved:'✓ Approved',declined:'Declined',noted:'Noted'}[l.status];
+  const n=daysBetween(l.start_date,l.end_date)+1;
+  const canDel=S.P.leave||(isMine(l.member_id)&&(l.status==='pending'||l.status==='noted'||l.start_date>today()));
+  return `<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="grow"><b>${esc(tm2name(l.member_id))}</b> · ${l.kind==='leave'?'🌴 Leave':'⛔ Unavailable'} <span class="pill ${l.status}">${st}</span><br>
+    <span class="small ink2">${l.start_date===l.end_date?niceShort(l.start_date):niceShort(l.start_date)+' – '+niceShort(l.end_date)+` (${n} days)`}${l.from_time?` · ${hhmm(l.from_time)}–${hhmm(l.to_time)}`:''}${l.note?' · '+esc(l.note):''}${l.decided_by?` · ${esc(l.decided_by)}`:''}</span></span>
+    ${decide?`<button class="btn sm" data-a="decide" data-id="${l.id}" data-s="declined">Decline</button><button class="btn sm primary" data-a="decide" data-id="${l.id}" data-s="approved">Approve</button>`:''}
+    ${!decide&&S.P.leave&&l.kind==='leave'&&l.status!=='pending'?`<button class="btn sm" data-a="decide" data-id="${l.id}" data-s="${l.status==='approved'?'declined':'approved'}">${l.status==='approved'?'Decline':'Approve'}</button>`:''}
+    ${canDel?`<button class="btn sm danger" data-a="delLeave" data-id="${l.id}">✕</button>`:''}</div>`;
+}
+async function addLeave(kind){
+  const td=today();const forOthers=S.P.leave;
+  const r=await modal(`<h3>${kind==='leave'?'🌴 Request leave':'⛔ Unavailable'}</h3>
+    ${forOthers?`<label class="fl" style="margin-bottom:8px">For<select name="who">${rotaPeople().map(m=>`<option value="${m.id}" ${isMine(m.id)?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>`:''}
+    <div class="fields"><label class="fl">From<input type="date" name="s" value="${td}" min="${forOthers?'':td}"></label><label class="fl">To<input type="date" name="e" value="${td}" min="${forOthers?'':td}"></label></div>
+    ${kind==='unavailable'?`<div class="fields"><label class="fl">Only between (optional)<input type="time" name="ft"></label><label class="fl">and<input type="time" name="tt"></label></div>`:''}
+    <label class="fl">Note${kind==='leave'?' (e.g. holiday)':' (e.g. college, childcare)'}<input type="text" name="note"></label>`,{ok:kind==='leave'?'Send request':'Save'});
+  if(!r)return;
+  if(!r.s||!r.e||r.e<r.s){toast('Check the dates');return}
+  if(kind==='unavailable'&&(!!r.ft!==!!r.tt)){toast('Give both times, or neither');return}
+  const who=r.who||S.me.id;
+  await q(supa.from('rota_leave').insert({member_id:who,kind,start_date:r.s,end_date:r.e,from_time:r.ft||null,to_time:r.tt||null,note:r.note.trim(),
+    status:kind==='leave'?(forOthers&&!isMine(who)?'approved':'pending'):'noted'}));
+  toast(kind==='leave'?(forOthers&&!isMine(who)?'Leave added':'Request sent to the manager'):'Saved');render();
+}
+
+/* ============ DUTIES ============ */
+function dutyRow(d){
+  const can=S.P.duties||isMine(d.member_id)||!d.member_id;
+  return `<div class="duty ${d.done?'done':''}"><span class="tk ${can?'':'dis'}" data-a="${can?'tick':''}" data-id="${d.id}" role="checkbox" aria-checked="${d.done}">${d.done?'✓':''}</span>
+    <span class="grow"><span class="dt">${esc(d.title)}</span>${d.area?` <span class="pill info">${esc(d.area)}</span>`:''}${d.note?`<br><span class="small ink2">📝 ${esc(d.note)}</span>`:''}${d.done?`<br><span class="small muted">Done${d.done_by?' by '+esc(d.done_by):''} ${tm(d.done_at)}</span>`:''}</span>
+    ${S.tab==='duties'?(S.P.duties?`<select data-a="assign" data-id="${d.id}"><option value="">Nobody</option>${rotaPeople().map(m=>`<option value="${m.id}" ${d.member_id===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select>`:`<span class="small ink2">${d.member_id?esc(tm2name(d.member_id)):'Anyone'}</span>`):''}
+    <button class="btn sm" data-a="dutyMore" data-id="${d.id}" title="Note / raise as action item">⋯</button></div>`;
+}
+async function vDuties(){
+  const d=S.dutyDate;
+  if(d>=today())await supa.rpc('rota_make_duties',{p_date:d});
+  const [du,items]=await Promise.all([supa.from('rota_duties').select('*').eq('duty_date',d).order('sort').order('title'),
+    S.dutyEdit?supa.from('rota_duty_items').select('*').order('sort').order('title'):Promise.resolve({data:[]})]);
+  if(du.error)throw du.error;
+  const ds=du.data||[];S.dutyCache=ds;const done=ds.filter(x=>x.done).length;
+  let h=`<div class="toolbar"><div class="nav"><button class="btn sm" data-a="dday" data-n="-1">◀</button><b>${niceShort(d)}</b><button class="btn sm" data-a="dday" data-n="1">▶</button></div>
+    ${d!==today()?'<button class="btn sm" data-a="dday" data-n="0">Today</button>':''}<span class="grow"></span>
+    ${S.P.duties?`<button class="btn sm" data-a="addOneOff">+ One-off duty</button><button class="btn sm ${S.dutyEdit?'primary':''}" data-a="dutyEdit">${S.dutyEdit?'✓ Done editing':'✎ Daily list'}</button>`:''}</div>`;
+  if(S.dutyEdit)h+=dutyItemsHTML(items.data||[]);
+  h+=`<div class="card"><b>${done} of ${ds.length}</b> <span class="ink2">done</span><div class="pbar"><i style="width:${ds.length?Math.round(done/ds.length*100):0}%"></i></div></div>`;
+  if(!ds.length)h+=`<div class="empty">No duties for this day.${S.P.duties&&!S.dutyEdit?' Tap <b>✎ Daily list</b> to set up the routine duties.':''}</div>`;
+  for(const slot of ['open','day','close']){const xs=ds.filter(x=>x.slot===slot);if(xs.length)h+=`<div class="cat">${SLOTS[slot]}</div>`+xs.map(dutyRow).join('')}
+  if(ds.length)h+=`<p class="small muted">Duties are given automatically to whoever works that area on the rota (opening duties to the earliest start, closing duties to the latest finish). ${S.P.duties?'Change who has a duty with the drop-down.':''}</p>`;
+  $('#view').innerHTML=h;
+}
+function dutyItemsHTML(items){
+  return `<div class="card" style="border-color:var(--green2)"><div style="display:flex;align-items:center;gap:8px"><b class="grow">Daily duty list</b><button class="btn sm primary" data-a="editItem">+ Add duty</button></div>
+    <p class="small ink2" style="margin:4px 0 8px">The routine list, given out every day. Changes apply from today onwards.</p>
+    ${items.length?`<div class="tscroll"><table class="t"><thead><tr><th>Duty</th><th>Area</th><th>When</th><th>Days</th><th></th></tr></thead><tbody>${items.map(it=>`<tr style="${it.active?'':'opacity:.5'}"><td><b>${esc(it.title)}</b>${it.active?'':' (off)'}</td><td>${esc(it.area||'Anyone')}</td><td>${SLOTS[it.slot]}</td><td>${it.days.length===7?'Every day':it.days.map(n=>DAYS[n-1]).join(' ')}</td><td class="n"><button class="btn sm" data-a="editItem" data-id="${it.id}">Edit</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="small muted">No duties yet.</p>'}</div>`;
+}
+async function editItem(id){
+  const it=id?(await supa.from('rota_duty_items').select('*').eq('id',id).single()).data:{title:'',area:'',slot:'day',days:[1,2,3,4,5,6,7],sort:0,active:true};
+  const areas=S.settings.areas||[];
+  const r=await modal(`<h3>${id?'Edit duty':'Add duty'}</h3><label class="fl">Duty<input type="text" name="title" value="${esc(it.title)}" placeholder="e.g. Clean the beer lines"></label>
+    <div class="fields" style="margin-top:8px"><label class="fl">Given to whoever works<select name="area"><option value="">Anyone on shift</option>${[...new Set([...areas,it.area].filter(Boolean))].map(a=>`<option ${a===it.area?'selected':''}>${esc(a)}</option>`).join('')}</select></label>
+    <label class="fl">When<select name="slot">${Object.entries(SLOTS).map(([k,l])=>`<option value="${k}" ${it.slot===k?'selected':''}>${l}</option>`).join('')}</select></label></div>
+    <div class="fl">Days<div class="days">${DAYS.map((d,i)=>`<label><input type="checkbox" name="days" value="${i+1}" ${it.days.includes(i+1)?'checked':''}>${d}</label>`).join('')}</div></div>
+    <div class="fields" style="margin-top:8px"><label class="fl">Order (lower first)<input type="number" name="sort" value="${it.sort||0}"></label><label class="fl">Status<select name="active"><option value="1" ${it.active?'selected':''}>On</option><option value="0" ${it.active?'':'selected'}>Off (paused)</option></select></label></div>`,
+    {buttons:[...(id?[['del','Delete','danger']]:[]),['0','Cancel',''],['save','Save','primary']]});
+  if(!r)return;
+  if(r.btn==='del'){if(!await modal(`<h3>Delete “${esc(it.title)}”?</h3><p class="ink2">Past days keep their record. To stop it for a while, set it to Off instead.</p>`,{ok:'Delete',danger:true}))return;
+    await q(supa.from('rota_duty_items').delete().eq('id',id));await q(supa.from('rota_duties').delete().eq('item_id',id).gte('duty_date',today()).eq('done',false));toast('Deleted');render();return}
+  if(!r.title.trim()){toast('Enter the duty');return}
+  const days=(r.days||[]).map(Number);if(!days.length){toast('Pick at least one day');return}
+  const row={title:r.title.trim(),area:r.area,slot:r.slot,days,sort:parseInt(r.sort)||0,active:r.active==='1'};
+  if(id){await q(supa.from('rota_duty_items').update(row).eq('id',id));
+    // update today's and future not-done copies to match
+    await q(supa.from('rota_duties').update({title:row.title,area:row.area,slot:row.slot,sort:row.sort}).eq('item_id',id).gte('duty_date',today()));
+    if(!row.active)await q(supa.from('rota_duties').delete().eq('item_id',id).gte('duty_date',today()).eq('done',false));
+  }else await q(supa.from('rota_duty_items').insert(row));
+  toast('Saved');render();
+}
+async function addOneOff(){
+  const r=await modal(`<h3>One-off duty – ${niceShort(S.dutyDate)}</h3><label class="fl">Duty<input type="text" name="title"></label>
+    <div class="fields" style="margin-top:8px"><label class="fl">Who<select name="who"><option value="">Anyone</option>${rotaPeople().map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('')}</select></label><label class="fl">When<select name="slot">${Object.entries(SLOTS).map(([k,l])=>`<option value="${k}" ${k==='day'?'selected':''}>${l}</option>`).join('')}</select></label></div>`,{ok:'Add'});
+  if(!r||!r.title.trim())return;
+  await q(supa.from('rota_duties').insert({duty_date:S.dutyDate,title:r.title.trim(),slot:r.slot,member_id:r.who||null,sort:999}));toast('Added');render();
+}
+async function dutyMore(id){
+  const d=(S.dutyCache||[]).find(x=>x.id===id)||(await supa.from('rota_duties').select('*').eq('id',id).single()).data;
+  const r=await modal(`<h3>${esc(d.title)}</h3><p class="small ink2" style="margin-top:-4px">${niceShort(d.duty_date)} · ${d.member_id?esc(tm2name(d.member_id)):'Anyone'}</p>
+    <label class="fl">Note (e.g. a problem you found)<textarea name="note" rows="3" style="width:100%">${esc(d.note||'')}</textarea></label>
+    ${S.acc.tasks?'<p class="small muted">“Raise as action item” adds it to AIs with an owner and reminders, for things that need fixing.</p>':''}`,
+    {buttons:[...(S.P.duties&&!d.item_id?[['del','Delete','danger']]:[]),['0','Close',''],...(S.acc.tasks?[['ai','➜ Raise as action item','']]:[]),['save','Save note','primary']]});
+  if(!r)return;
+  if(r.btn==='del'){await q(supa.from('rota_duties').delete().eq('id',id));toast('Removed');render();return}
+  if(r.note!==(d.note||''))await rpc('rota_tick_duty',{p_id:id,p_done:d.done,p_note:r.note.trim()});
+  if(r.btn==='ai'){
+    const v=await modal(`<h3>Raise as action item</h3><label class="fl">Action<input type="text" name="title" value="${esc(d.title+(r.note.trim()?' – '+r.note.trim():''))}"></label>
+      <div class="fields" style="margin-top:8px"><label class="fl">Owner<select name="owner"><option value="">–</option>${S.team.map(m=>`<option ${m.id===S.me.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label class="fl">Due<input type="date" name="due" value="${addDays(today(),1)}"></label></div>`,{ok:'Add to AIs'});
+    if(!v||!v.title.trim())return;
+    const {data:sess}=await supa.auth.getSession();
+    await q(supa.from('tasks').insert({id:uid('t'),title:v.title.trim(),details:`From Rota duty “${d.title}” on ${nice(d.duty_date)}`,owner:v.owner,due_date:v.due||null,list_name:'General',status:'open',priority:'normal',source:'Rota duty',created_by:(sess.session&&sess.session.user.email)||''}));
+    toast('Added to AIs ✓');
+  }else toast('Saved');
+  render();
+}
+
+/* ============ REPORTS ============ */
+function repRange(){const R=S.rep;
+  if(R.mode==='day')return [R.from,R.from];
+  if(R.mode==='week')return [monday(R.from),addDays(monday(R.from),6)];
+  if(R.mode==='month')return [monthStart(R.from),monthEnd(R.from)];
+  return [R.from,R.to]}
+async function vReports(){
+  const R=S.rep,[a,b]=repRange();
+  const [en,sh]=await Promise.all([supa.from('rota_time').select('*').gte('work_date',a).lte('work_date',b).order('clock_in'),supa.from('rota_shifts').select('*').gte('shift_date',a).lte('shift_date',b)]);
+  if(en.error)throw en.error;
+  const ents=en.data||[],shifts=sh.data||[];
+  const ids=[...new Set([...ents.map(e=>e.member_id),...shifts.map(s=>s.member_id)])];
+  const rows=ids.map(id=>{const es=ents.filter(e=>e.member_id===id),ss=shifts.filter(s=>s.member_id===id);
+    return {id,name:tm2name(id),planned:sum(ss,shiftMins)/60,shifts:es.length,worked:hrs(sum(es,e=>workMs(e))),approved:hrs(sum(es.filter(e=>e.status==='approved'),e=>workMs(e))),breaks:hrs(sum(es,e=>breakMs(e))),flags:es.filter(e=>(e.flags||[]).length).length}}).sort((x,y)=>x.name.localeCompare(y.name));
+  S.repCache={a,b,ents,rows};
+  const label=R.mode==='day'?niceShort(a):R.mode==='month'?pdate(a).toLocaleDateString('en-GB',{month:'long',year:'numeric'}):`${dm(a)} – ${nice(b)}`;
+  let h=`<div class="toolbar"><div class="seg">${[['day','Daily'],['week','Weekly'],['month','Monthly'],['custom','Custom']].map(([k,l])=>`<button class="${R.mode===k?'on':''}" data-a="repMode" data-m="${k}">${l}</button>`).join('')}</div>
+    ${R.mode==='custom'?`<input type="date" data-k="repFrom" value="${R.from}"> to <input type="date" data-k="repTo" value="${R.to}">`:`<div class="nav"><button class="btn sm" data-a="repNav" data-n="-1">◀</button><b>${label}</b><button class="btn sm" data-a="repNav" data-n="1">▶</button></div>`}
+    <span class="grow"></span><label class="small ink2"><input type="checkbox" data-a="repDetail" ${R.detail?'checked':''}> Every clock-in</label><button class="btn sm" data-a="repCsv">⬇ CSV</button><button class="btn sm" data-a="repPdf">⬇ PDF</button></div>`;
+  h+=`<div class="summary"><div class="stat"><b>${hfmt(sum(rows,r=>r.planned))}</b><span>hours on the rota</span></div><div class="stat"><b>${hfmt(sum(rows,r=>r.worked))}</b><span>hours clocked</span></div><div class="stat"><b>${hfmt(sum(rows,r=>r.approved))}</b><span>hours approved</span></div><div class="stat"><b>${hfmt(sum(rows,r=>r.worked-r.approved))}</b><span>not yet approved</span></div></div>`;
+  if(!rows.length)h+=`<div class="empty">Nothing in this period.</div>`;
+  else h+=`<div class="tscroll"><table class="t"><thead><tr><th>Staff</th><th class="n">Rota h</th><th class="n">Clock-ins</th><th class="n">Breaks h</th><th class="n">Clocked h</th><th class="n">Approved h</th><th class="n">Not approved</th><th class="n">⚠</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td class="n">${hfmt(r.planned)}</td><td class="n">${r.shifts}</td><td class="n">${hfmt(r.breaks)}</td><td class="n">${hfmt(r.worked)}</td><td class="n">${hfmt(r.approved)}</td><td class="n">${r.worked-r.approved>0.005?`<span style="color:var(--amber);font-weight:600">${hfmt(r.worked-r.approved)}</span>`:'–'}</td><td class="n">${r.flags||''}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total</td><td class="n">${hfmt(sum(rows,r=>r.planned))}</td><td class="n">${sum(rows,r=>r.shifts)}</td><td class="n">${hfmt(sum(rows,r=>r.breaks))}</td><td class="n">${hfmt(sum(rows,r=>r.worked))}</td><td class="n">${hfmt(sum(rows,r=>r.approved))}</td><td class="n">${hfmt(sum(rows,r=>r.worked-r.approved))}</td><td class="n">${sum(rows,r=>r.flags)||''}</td></tr></tfoot></table></div>`;
+  if(R.detail&&ents.length)h+=`<div class="cat">Every clock-in</div><div class="tscroll"><table class="t"><thead><tr><th>Date</th><th>Staff</th><th>In</th><th>Out</th><th class="n">Breaks</th><th class="n">Hours</th><th>Status</th></tr></thead><tbody>${ents.map(e=>`<tr><td>${niceShort(e.work_date)}</td><td>${esc(tm2name(e.member_id))}</td><td>${tm(e.clock_in)}</td><td>${e.clock_out?tm(e.clock_out):'on shift'}</td><td class="n">${hm(breakMs(e))}</td><td class="n">${hfmt(hrs(workMs(e)))}</td><td>${e.status==='approved'?'Approved':e.status==='done'?'To approve':'On shift'}${(e.flags||[]).length?' ⚠':''}${e.edited_at?' (corrected)':''}</td></tr>`).join('')}</tbody></table></div>`;
+  h+=`<p class="small muted">Hours are clock-in to clock-out minus breaks, in decimal hours (7.50 = 7h 30m). Pay only counts approved hours.</p>`;
+  $('#view').innerHTML=h;
+}
+function repCsv(){
+  const {a,b,ents,rows}=S.repCache;
+  const out=[['Hours report',`${a} to ${b}`],[],['Staff','Rota hours','Clock-ins','Break hours','Clocked hours','Approved hours','Not approved hours','Flagged'],
+    ...rows.map(r=>[r.name,hfmt(r.planned),r.shifts,hfmt(r.breaks),hfmt(r.worked),hfmt(r.approved),hfmt(r.worked-r.approved),r.flags]),[],
+    ['Date','Staff','Clock in','Clock out','Break hours','Hours','Status','Flags','Corrected by']
+    ,...ents.map(e=>[e.work_date,tm2name(e.member_id),tm(e.clock_in),e.clock_out?tm(e.clock_out):'',hfmt(hrs(breakMs(e))),hfmt(hrs(workMs(e))),e.status,(e.flags||[]).map(f=>FLAG[f]||f).join('; '),e.edited_by||''])];
+  download(`Hours ${a} to ${b}.csv`,toCSV(out));
+}
+function repPdf(){
+  if(!window.jspdf){toast('PDF tool could not load – check your connection.');return}
+  const {a,b,ents,rows}=S.repCache;const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',format:'a4'});
+  doc.setFontSize(15);doc.text('The Shepherd and Dog – Hours report',14,15);doc.setFontSize(10);doc.text(`${nice(a)} – ${nice(b)}`,14,21);
+  doc.autoTable({startY:26,head:[['Staff','Rota h','Clock-ins','Breaks h','Clocked h','Approved h','Not approved']],body:rows.map(r=>[r.name,hfmt(r.planned),r.shifts,hfmt(r.breaks),hfmt(r.worked),hfmt(r.approved),hfmt(r.worked-r.approved)]),
+    foot:[['Total',hfmt(sum(rows,r=>r.planned)),sum(rows,r=>r.shifts),hfmt(sum(rows,r=>r.breaks)),hfmt(sum(rows,r=>r.worked)),hfmt(sum(rows,r=>r.approved)),hfmt(sum(rows,r=>r.worked-r.approved))]],
+    styles:{fontSize:9},headStyles:{fillColor:[36,67,47]},footStyles:{fillColor:[241,238,230],textColor:30}});
+  if(S.rep.detail&&ents.length)doc.autoTable({startY:doc.lastAutoTable.finalY+8,head:[['Date','Staff','In','Out','Breaks','Hours','Status']],body:ents.map(e=>[niceShort(e.work_date),tm2name(e.member_id),tm(e.clock_in),e.clock_out?tm(e.clock_out):'',hm(breakMs(e)),hfmt(hrs(workMs(e))),e.status]),styles:{fontSize:8},headStyles:{fillColor:[36,67,47]}});
+  download(`Hours ${a} to ${b}.pdf`,doc.output('blob'),'application/pdf');
+}
+
+/* ============ PAY (admins only) ============ */
+const FORT_ANCHOR='2026-01-05';
+function payPeriod(p,ref,offset){
+  const per=(p&&p.pay_period)||'monthly';
+  if(per==='weekly'){const s=addDays(monday(ref),7*offset);return [s,addDays(s,6)]}
+  if(per==='fortnightly'){const an=monday((p&&p.fortnight_start)||FORT_ANCHOR);const k=Math.floor(daysBetween(an,monday(ref))/14)+offset;const s=addDays(an,14*k);return [s,addDays(s,13)]}
+  const s=addMonths(ref,offset);return [s,monthEnd(s)];
+}
+const salaryPer=p=>Number(p.annual_salary)/({weekly:52,fortnightly:26,monthly:12}[p.pay_period]||12);
+async function vPay(){
+  if(!S.P.pay){$('#view').innerHTML='<div class="empty">Admins only.</div>';return}
+  const [pay,paid]=await Promise.all([supa.from('rota_pay').select('*'),supa.from('rota_payouts').select('*').order('period_start',{ascending:false}).limit(500)]);
+  if(pay.error)throw pay.error;
+  const payBy=Object.fromEntries((pay.data||[]).map(p=>[p.member_id,p]));
+  const people=rotaPeople().filter(m=>m.can_rota||payBy[m.id]);
+  const periods=people.map(m=>({m,p:payBy[m.id],range:payPeriod(payBy[m.id],S.payDate,S.payOffset)}));
+  const lo=periods.reduce((x,r)=>r.range[0]<x?r.range[0]:x,'9999'),hi=periods.reduce((x,r)=>r.range[1]>x?r.range[1]:x,'0000');
+  const ents=people.length?((await supa.from('rota_time').select('*').gte('work_date',lo).lte('work_date',hi)).data||[]):[];
+  const rows=periods.map(({m,p,range})=>{const es=ents.filter(e=>e.member_id===m.id&&e.work_date>=range[0]&&e.work_date<=range[1]);
+    const appr=hrs(sum(es.filter(e=>e.status==='approved'),e=>workMs(e))),unappr=hrs(sum(es.filter(e=>e.status!=='approved'),e=>workMs(e)));
+    const gross=!p?0:p.pay_mode==='salary'?salaryPer(p):appr*Number(p.hourly_rate);
+    const done=(paid.data||[]).find(x=>x.member_id===m.id&&x.period_start===range[0]);
+    return {m,p,range,appr,unappr,gross,done}});
+  S.payCache=rows;
+  let h=`<div class="banner" style="background:#f1eee6;border-color:var(--line);color:var(--ink2)">🔒 Only admins can see this tab. Managers never receive pay rates, salaries or payouts – the database blocks it.</div>
+    <div class="toolbar"><div class="nav"><button class="btn sm" data-a="payNav" data-n="-1">◀ Previous</button><b>${S.payOffset===0?'Current pay periods':S.payOffset<0?`${-S.payOffset} period${S.payOffset<-1?'s':''} back`:`${S.payOffset} ahead`}</b><button class="btn sm" data-a="payNav" data-n="1">Next ▶</button></div>
+    ${S.payOffset?'<button class="btn sm" data-a="payNav" data-n="0">Current</button>':''}<span class="grow"></span><button class="btn sm" data-a="payCsv">⬇ CSV</button></div>`;
+  h+=`<div class="summary"><div class="stat"><b>${money(sum(rows,r=>r.gross))}</b><span>gross pay shown</span></div><div class="stat"><b>${hfmt(sum(rows,r=>r.appr))}</b><span>approved hours</span></div><div class="stat"><b>${hfmt(sum(rows,r=>r.unappr))}</b><span>hours not approved (not paid)</span></div></div>`;
+  h+=`<div class="tscroll"><table class="t"><thead><tr><th>Staff</th><th>Pay</th><th>Period</th><th class="n">Approved h</th><th class="n">Gross</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr>
+    <td><b>${esc(r.m.name)}</b></td>
+    <td>${r.p?(r.p.pay_mode==='salary'?`Salary ${money(r.p.annual_salary)}/yr`:`${money(r.p.hourly_rate)}/h`)+`<br><span class="small ink2">${r.p.pay_period}</span>`:'<span class="short">Not set</span>'}</td>
+    <td>${dm(r.range[0])} – ${dm(r.range[1])}</td>
+    <td class="n">${hfmt(r.appr)}${r.unappr>0.005?`<br><span class="small" style="color:var(--amber)">+${hfmt(r.unappr)} not approved</span>`:''}</td>
+    <td class="n"><b>${r.p?money(r.gross):'–'}</b>${r.done?`<br><span class="small" style="color:var(--green2)">✓ Paid ${money(r.done.gross)}</span>`:''}</td>
+    <td class="n"><button class="btn sm" data-a="paySet" data-id="${r.m.id}">Pay settings</button>${r.p?(r.done?` <button class="btn sm" data-a="unpay" data-id="${r.done.id}">Undo paid</button>`:` <button class="btn sm primary" data-a="markPaid" data-id="${r.m.id}">Mark paid</button>`):''}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td colspan="3">Total</td><td class="n">${hfmt(sum(rows,r=>r.appr))}</td><td class="n">${money(sum(rows,r=>r.gross))}</td><td></td></tr></tfoot></table></div>
+    <p class="small muted">Gross pay before tax and NI. Hourly: approved hours × rate (unpaid breaks taken off). Salary: annual salary ÷ 52 (weekly), 26 (fortnightly) or 12 (monthly), with no extra for extra hours. Send the CSV to your payroll provider for tax and NI. “Mark paid” keeps a record of what was paid.</p>`;
+  $('#view').innerHTML=h;
+}
+async function paySet(id){
+  const m=S.team.find(x=>x.id===id);const p=(await supa.from('rota_pay').select('*').eq('member_id',id).maybeSingle()).data||{pay_mode:'hourly',hourly_rate:'',annual_salary:'',pay_period:'monthly',fortnight_start:''};
+  const r=await modal(`<h3>Pay – ${esc(m.name)}</h3>
+    <div class="fields"><label class="fl">Paid by<select name="mode"><option value="hourly" ${p.pay_mode==='hourly'?'selected':''}>Hourly rate</option><option value="salary" ${p.pay_mode==='salary'?'selected':''}>Salary</option></select></label>
+    <label class="fl">Paid every<select name="per">${['weekly','fortnightly','monthly'].map(x=>`<option ${p.pay_period===x?'selected':''}>${x}</option>`).join('')}</select></label></div>
+    <div class="fields"><label class="fl">Hourly rate £<input type="number" step="0.01" min="0" name="rate" value="${p.hourly_rate||''}"></label><label class="fl">Annual salary £<input type="number" step="1" min="0" name="sal" value="${p.annual_salary||''}"></label></div>
+    <label class="fl">Fortnightly only: a Monday that starts one of their pay fortnights<input type="date" name="fs" value="${p.fortnight_start||''}"></label>
+    <p class="small muted">Fill in the rate for hourly staff or the salary for salaried staff. Only admins can see this.</p>`,{ok:'Save'});
+  if(!r)return;
+  const row={member_id:id,pay_mode:r.mode,pay_period:r.per,hourly_rate:parseFloat(r.rate)||0,annual_salary:parseFloat(r.sal)||0,fortnight_start:r.fs?monday(r.fs):null,updated_at:new Date().toISOString()};
+  if(row.pay_mode==='hourly'&&!row.hourly_rate){toast('Enter the hourly rate');return}
+  if(row.pay_mode==='salary'&&!row.annual_salary){toast('Enter the annual salary');return}
+  await q(supa.from('rota_pay').upsert(row));toast('Pay settings saved');render();
+}
+async function markPaid(id){
+  const r=S.payCache.find(x=>x.m.id===id);
+  if(r.unappr>0.005&&!await modal(`<h3>Some hours aren't approved</h3><p class="ink2">${esc(r.m.name)} has <b>${hfmt(r.unappr)} h</b> not approved in this period. They are not included. Mark as paid anyway?</p>`,{ok:'Mark paid'}))return;
+  const v=await modal(`<h3>Mark as paid – ${esc(r.m.name)}</h3><p class="ink2">${nice(r.range[0])} – ${nice(r.range[1])}<br>${r.p.pay_mode==='salary'?'Salary':hfmt(r.appr)+' h × '+money(r.p.hourly_rate)}</p><label class="fl">Gross paid £<input type="number" step="0.01" name="g" value="${r.gross.toFixed(2)}"></label><label class="fl" style="margin-top:8px">Note<input type="text" name="note" placeholder="optional"></label>`,{ok:'Mark paid'});
+  if(!v)return;
+  await q(supa.from('rota_payouts').insert({member_id:id,period_start:r.range[0],period_end:r.range[1],pay_mode:r.p.pay_mode,hours:r.appr,rate:r.p.pay_mode==='salary'?r.p.annual_salary:r.p.hourly_rate,gross:parseFloat(v.g)||0,note:v.note.trim(),paid_by:S.me.name}));
+  toast('Marked as paid');render();
+}
+function payCsv(){
+  const rows=S.payCache;
+  download(`Pay ${today()}.csv`,toCSV([['Staff','Pay mode','Paid every','Rate / salary','Period start','Period end','Approved hours','Hours not approved','Gross','Paid'],
+    ...rows.map(r=>[r.m.name,r.p?r.p.pay_mode:'',r.p?r.p.pay_period:'',r.p?(r.p.pay_mode==='salary'?r.p.annual_salary:r.p.hourly_rate):'',r.range[0],r.range[1],hfmt(r.appr),hfmt(r.unappr),r.p?r.gross.toFixed(2):'',r.done?Number(r.done.gross).toFixed(2):''])]));
+}
+
+/* ============ actions ============ */
+const A={
+  tab:el=>{S.tab=el.dataset.t;history.replaceState(null,'','?tab='+S.tab);window.scrollTo(0,0);render()},
+  clockIn:el=>clockIn(el),clockOut:()=>clockOut(),brkStart:()=>doBreak('start'),brkEnd:()=>doBreak('end'),
+  notifOn:()=>askNotif(),setLoc:()=>setLoc(),
+  wk:el=>{const n=+el.dataset.n;S.week=n?addDays(S.week,n):monday(today());render()},
+  cell:(el,ev)=>{if(ev.target.closest('.sh'))return;shiftModal(null,el.dataset.m,el.dataset.d)},
+  shift:(el,ev)=>{ev.stopPropagation();const s=S.rotaCache.shifts.find(x=>x.id===el.dataset.id);if(s)shiftModal(s)},
+  copyWeek:()=>copyWeek(),publish:()=>publish(),areas:()=>editAreas(),rotaPdf:()=>rotaPdf(),
+  hwk:el=>{const n=+el.dataset.n;S.hoursWeek=n?addDays(S.hoursWeek,n):monday(today());render()},
+  entry:(el,ev)=>{if(ev.target.classList.contains('sel'))return;const e=S.hoursCache.ents.find(x=>x.id===el.dataset.id);if(e)openEntry(e)},
+  addEntry:()=>openEntry(null,true),
+  selAll:el=>document.querySelectorAll('.sel').forEach(c=>{c.checked=el.checked&&c.dataset.clean==='1'}),
+  approveSel:()=>approveSel(),
+  closeSheet:()=>closeSheet(),saveEntry:()=>saveEntry(),
+  addBrk:()=>{const st=E.clock_out?new Date(Date.parse(E.clock_in)+(Date.parse(E.clock_out)-Date.parse(E.clock_in))/2):new Date();st.setSeconds(0,0);E.breaks.push({start:st.toISOString(),end:new Date(st.getTime()+30*6e4).toISOString()});drawEntry()},
+  delBrk:el=>{E.breaks.splice(+el.dataset.i,1);drawEntry()},
+  approveOne:async()=>{await rpc('rota_approve',{p_ids:[E.id],p_on:true});toast('Approved');closeSheet()},
+  unapproveOne:async()=>{await rpc('rota_approve',{p_ids:[E.id],p_on:false});toast('Approval taken back');closeSheet()},
+  delEntry:async()=>{const v=await modal(`<h3>Remove these hours?</h3><p class="ink2">Only for a clock-in made by mistake. A record is kept.</p><label class="fl">Reason<input type="text" name="r"></label>`,{ok:'Remove',danger:true});
+    if(!v)return;if(!v.r.trim()){toast('Please give a reason');return}await rpc('rota_delete_entry',{p_id:E.id,p_reason:v.r.trim()});toast('Removed');closeSheet()},
+  addLeave:el=>addLeave(el.dataset.k),
+  leavePast:el=>{S.leavePast=el.checked;render()},
+  decide:async el=>{await rpc('rota_decide_leave',{p_id:el.dataset.id,p_status:el.dataset.s});toast(el.dataset.s==='approved'?'Approved':'Declined');render()},
+  delLeave:async el=>{if(!await modal('<h3>Remove this?</h3>',{ok:'Remove',danger:true}))return;await q(supa.from('rota_leave').delete().eq('id',el.dataset.id));toast('Removed');render()},
+  dday:el=>{const n=+el.dataset.n;S.dutyDate=n?addDays(S.dutyDate,n):today();render()},
+  dutyEdit:()=>{S.dutyEdit=!S.dutyEdit;render()},
+  editItem:el=>editItem(el.dataset.id),addOneOff:()=>addOneOff(),dutyMore:el=>dutyMore(el.dataset.id),
+  tick:async el=>{const d=(S.dutyCache||[]).find(x=>x.id===el.dataset.id);const done=!(d?d.done:el.getAttribute('aria-checked')==='true');
+    try{await rpc('rota_tick_duty',{p_id:el.dataset.id,p_done:done});render()}catch(_){}},
+  repMode:el=>{S.rep.mode=el.dataset.m;if(S.rep.mode==='custom'){const [a,b]=[S.rep.from,S.rep.to];S.rep.to=b<a?a:b}render()},
+  repNav:el=>{const n=+el.dataset.n,R=S.rep;R.from=R.mode==='day'?addDays(R.from,n):R.mode==='week'?addDays(monday(R.from),7*n):addMonths(R.from,n);render()},
+  repDetail:el=>{S.rep.detail=el.checked;render()},repCsv:()=>repCsv(),repPdf:()=>repPdf(),
+  payNav:el=>{const n=+el.dataset.n;S.payOffset=n?S.payOffset+n:0;render()},
+  paySet:el=>paySet(el.dataset.id),markPaid:el=>markPaid(el.dataset.id),payCsv:()=>payCsv(),
+  unpay:async el=>{if(!await modal('<h3>Undo “paid”?</h3><p class="ink2">This only removes the record in this app.</p>',{ok:'Undo',danger:true}))return;await q(supa.from('rota_payouts').delete().eq('id',el.dataset.id));render()},
+  account:async()=>{const {data}=await supa.auth.getSession();const em=data&&data.session&&data.session.user.email;
+    if(await modal(`<h3>Signed in</h3><p class="ink2">${esc(S.me?S.me.name:'')}<br><b>${esc(em||'')}</b></p>`,{ok:'Sign out',cancel:'Close',danger:true})){await supa.auth.signOut();location.reload()}},
+};
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el||!el.dataset.a)return;const f=A[el.dataset.a];if(!f)return;
+  if(el.tagName!=='INPUT')e.preventDefault();Promise.resolve(f(el,e)).catch(err=>console.error(err))});
+document.addEventListener('change',async e=>{const el=e.target;
+  if(el.dataset.a==='assign'){try{await q(supa.from('rota_duties').update({member_id:el.value||null}).eq('id',el.dataset.id));toast('Duty given to '+(el.value?tm2name(el.value):'nobody'))}catch(_){}return}
+  if(el.dataset.k==='hoursWho'){S.hoursWho=el.value;render();return}
+  if(el.dataset.k==='repFrom'){S.rep.from=el.value;if(S.rep.to<el.value)S.rep.to=el.value;render();return}
+  if(el.dataset.k==='repTo'){S.rep.to=el.value;if(S.rep.from>el.value)S.rep.from=el.value;render();return}
+  if(E&&el.dataset.b!==undefined){E.breaks[+el.dataset.b][el.dataset.f]=fromLocal(el.value);updTot();return}
+  if(E&&el.dataset.e){E[el.dataset.e]=el.dataset.e==='clock_in'||el.dataset.e==='clock_out'?fromLocal(el.value):el.value;if(el.dataset.e==='clock_in')E.work_date=el.value.slice(0,10);if(el.dataset.e==='member_id')drawEntry();else updTot()}
+});
+document.addEventListener('input',e=>{const el=e.target;if(E&&el.dataset.e==='reason')E.reason=el.value});
+function updTot(){const t=document.getElementById('eTot');if(t&&E&&E.clock_in)t.textContent=hm(workMs(E))}
+
+boot();
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
+</body>
+</html>
