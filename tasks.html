@@ -1470,12 +1470,28 @@ async function exportPdf(){
   doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(110);doc.text(`Printed ${new Date().toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})}${sel?` · ${list.length} selected task${list.length>1?'s':''}`:(S.list!=='all'?' · '+S.list:'')+(S.owner!=='all'?' · '+(S.owner==='__none'?'No owner':S.owner):'')}`,14,21);doc.setTextColor(0);
   let y=26;
   for(const g of Object.keys(groups).sort()){
-    doc.autoTable({startY:y,head:[[{content:g,colSpan:5,styles:{fillColor:[36,67,47],fontStyle:'bold'}}],['Done','Task','Owner','Due','Status / notes']],
-      body:groups[g].map(t=>{const pur=isPurTask(t);
-        const lines=pur?purItems(t).map(x=>`\n   ${x.received?'[x]':'[  ]'} ${x.title}${x.qty?' x'+x.qty:''}`).join(''):subsOf(t).map(x=>`\n   ${x.done?'[x]':'[  ]'} ${x.title}`).join('');
-        const notes=[pur?purSummary(t):(t.status==='doing'?'In progress':''),t.details||''].filter(Boolean).join('\n');
-        return [t.status==='done'?'X':'',t.title+lines,S.group==='owner'?catName(t):(t.owner||''),t.due_date?nice(t.due_date):'',notes]}),
-      styles:{fontSize:9,cellPadding:2,valign:'top'},headStyles:{fillColor:[228,236,228],textColor:20},columnStyles:{0:{cellWidth:8,halign:'center'},1:{cellWidth:70},2:{cellWidth:28},3:{cellWidth:24}},margin:{left:14,right:14}});
+    const body=[];
+    for(const t of groups[g]){const pur=isPurTask(t);
+      const st=pur?statusLabel(t):({open:'To do',doing:'In progress',done:'Done'}[t.status]||t.status);
+      const late=pur&&t.status==='doing'&&t.delivery_date&&t.delivery_date<today();
+      const stTxt=pur?[st,t.status!=='open'&&t.delivery_date&&t.status!=='done'?'Delivery '+nice(t.delivery_date)+(late?' (LATE)':''):'',t.status==='done'&&(purOf(t).receipt||{}).date?nice(purOf(t).receipt.date):''].filter(Boolean).join('\n'):st;
+      const p=purOf(t),o=p.order||{},r=p.receipt||{};
+      const notes=pur?[o.supplier?'Supplier: '+o.supplier:'',o.ref?'Ref: '+o.ref:'',r.by?'Received by '+r.by:'',r.notes||'',t.details||''].filter(Boolean).join('\n'):(t.details||'');
+      body.push({kind:'task',status:t.status,late,cells:[t.status==='done'?'X':'',t.title+(priN(t)===3?'  (urgent)':''),S.group==='owner'?catName(t):(t.owner||''),t.due_date?nice(t.due_date):'',stTxt,notes]});
+      const subs=pur?purItems(t).map(x=>({t:'- '+x.title+(x.qty?'   x '+x.qty:''),st:x.received?'Received':(x.ordered&&t.status!=='open')?'Ordered':'To buy',done:x.received}))
+                    :subsOf(t).map(x=>({t:'- '+x.title,st:x.done?'Done':'To do',done:x.done}));
+      subs.forEach(x=>body.push({kind:'sub',status:x.done?'done':'',cells:[x.done?'x':'','    '+x.t,'','',x.st,'']}));
+    }
+    const COL={'Received':[47,90,62],'Done':[47,90,62],'Ordered':[42,95,168],'In progress':[42,95,168],'To buy':[183,121,31],'To do':[85,96,90],'Order cancelled':[178,58,50]};
+    doc.autoTable({startY:y,head:[[{content:g,colSpan:6,styles:{fillColor:[36,67,47],fontStyle:'bold'}}],['Done','Task / items','Owner','Due','Status','Notes']],
+      body:body.map(r=>r.cells),
+      styles:{fontSize:9,cellPadding:{top:1.6,bottom:1.6,left:2,right:2},valign:'top'},headStyles:{fillColor:[228,236,228],textColor:20},
+      columnStyles:{0:{cellWidth:11,halign:'center'},1:{cellWidth:62},2:{cellWidth:24},3:{cellWidth:20},4:{cellWidth:30},5:{cellWidth:'auto'}},
+      margin:{left:14,right:14},
+      didParseCell:d=>{if(d.section!=='body')return;const r=body[d.row.index];if(!r)return;
+        if(r.kind==='sub'){d.cell.styles.fontSize=8;d.cell.styles.textColor=[85,96,90];d.cell.styles.cellPadding={top:0.6,bottom:0.6,left:2,right:2};d.cell.styles.fillColor=[250,248,242]}
+        if(d.column.index===1&&r.kind==='task')d.cell.styles.fontStyle='bold';
+        if(d.column.index===4){const k=String(d.cell.raw||'').split('\n')[0];const c=r.late?[178,58,50]:COL[k];if(c)d.cell.styles.textColor=c;if(r.kind==='task')d.cell.styles.fontStyle='bold'}}});
     y=doc.lastAutoTable.finalY+6;
   }
   dl(doc.output('blob'),`${sel?'selected-':''}action-items-${today()}.pdf`);
