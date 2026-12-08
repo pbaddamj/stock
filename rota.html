@@ -319,6 +319,8 @@ async function vToday(){
   const ps=await pushState();
   if(ps==='off')h+=`<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:var(--gold)"><span class="grow">🔔 <b>Get rota notifications on this phone</b><br><span class="small ink2">New rota, shift changes, a reminder before each shift${S.open?', and a Break button':''}</span></span><button class="btn primary sm" data-a="notifOn">Turn on</button></div>`;
   else if(ps==='blocked')h+=`<div class="card small ink2">🔕 Notifications are blocked for this app. To get rota updates and shift reminders, allow notifications for it in your phone settings.</div>`;
+  else if(ps==='on')h+=`<div class="card small" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="grow">🔔 <b>Notifications are on</b> <span class="ink2">for this device</span></span><button class="btn sm" data-a="notifTest">Send a test</button></div>`;
+  else h+=`<div class="card small ink2">🔕 This browser can't receive notifications.${/iphone|ipad/i.test(navigator.userAgent)?' On iPhone, add S&amp;D to your Home Screen (Share → Add to Home Screen) and open it from there.':' Open S&amp;D in Chrome on your phone.'}</div>`;
   if(S.P.pay&&S.settings&&S.settings.pub_lat!=null)h+=`<p class="small muted" style="text-align:center;margin:0 0 6px">Clock-ins more than ${S.settings.radius_m} m from the pub are flagged for the manager. <a href="#" data-a="setLoc">Change pub location</a></p>`;
   h+=`<div class="cat">My duties today${md.length?` · ${md.filter(d=>d.done).length}/${md.length} done`:''}</div>`;
   h+=md.length?md.map(dutyRow).join(''):`<div class="card small ink2">No duties given to you today.</div>`;
@@ -964,8 +966,14 @@ const A={
   payNav:el=>{const n=+el.dataset.n;S.payOffset=n?S.payOffset+n:0;render()},
   paySet:el=>paySet(el.dataset.id),markPaid:el=>markPaid(el.dataset.id),payCsv:()=>payCsv(),
   unpay:async el=>{if(!await modal('<h3>Undo “paid”?</h3><p class="ink2">This only removes the record in this app.</p>',{ok:'Undo',danger:true}))return;await q(supa.from('rota_payouts').delete().eq('id',el.dataset.id));render()},
-  account:async()=>{const {data}=await supa.auth.getSession();const em=data&&data.session&&data.session.user.email;
-    if(await modal(`<h3>Signed in</h3><p class="ink2">${esc(S.me?S.me.name:'')}<br><b>${esc(em||'')}</b></p>`,{ok:'Sign out',cancel:'Close',danger:true})){await supa.auth.signOut();location.reload()}},
+  notifTest:async()=>{toast('Sending…');const {data,error}=await supa.functions.invoke('notify',{body:{mode:'test'}});
+    toast(error?'Could not send – is the notify function deployed?':data&&data.sent?'Sent ✓ – check your notifications':'No device found – tap Turn on again',5000)},
+  account:async()=>{const {data}=await supa.auth.getSession();const em=data&&data.session&&data.session.user.email;const ps=await pushState();
+    const r=await modal(`<h3>Signed in</h3><p class="ink2">${esc(S.me?S.me.name:'')}<br><b>${esc(em||'')}</b></p>
+      <p class="small">🔔 Notifications on this device: <b>${{on:'On',off:'Off',blocked:'Blocked in phone settings',unsupported:'Not supported in this browser'}[ps]}</b></p>`,
+      {buttons:[['0','Close',''],...(ps==='off'?[['on','🔔 Turn on notifications','primary']]:ps==='on'?[['test','Send a test','']]:[]),['out','Sign out','warn']]});
+    if(!r)return;if(r.btn==='on')return askNotif();if(r.btn==='test')return A.notifTest();
+    if(r.btn==='out'){await supa.auth.signOut();location.reload()}},
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el||!el.dataset.a)return;const f=A[el.dataset.a];if(!f)return;
   if(el.tagName!=='INPUT')e.preventDefault();Promise.resolve(f(el,e)).catch(err=>console.error(err))});
