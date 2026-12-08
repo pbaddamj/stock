@@ -1,6 +1,6 @@
 // Keeps the S&D app shell (home, Stock, AIs, Rota) available so it opens quickly and installs as an app.
 // Data always comes live from Supabase and is never cached here.
-const CACHE = 'sd-v35';
+const CACHE = 'sd-v36';
 const SHELL = ['./', 'index.html', 'stock.html', 'tasks.html', 'rota.html', 'admin.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'stock-192.png', 'tasks-192.png', 'rota-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
@@ -23,7 +23,7 @@ self.addEventListener('push', e => {
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: 'S&D update', body: e.data ? e.data.text() : '' }; }
   e.waitUntil(self.registration.getNotifications().then(ns => { try { if (self.navigator.setAppBadge) self.navigator.setAppBadge(ns.length + 1); } catch (_) {} }).catch(() => {}));
   e.waitUntil(self.registration.showNotification(d.title || 'S&D update', {
-    body: d.body || '', icon: 'tasks-192.png', badge: 'icon-192.png', tag: d.tag || 'sd', renotify: true,
+    body: d.body || '', icon: d.icon || 'tasks-192.png', badge: 'icon-192.png', tag: d.tag || 'sd', renotify: true,
     data: { url: d.url || 'tasks.html' }
   }));
 });

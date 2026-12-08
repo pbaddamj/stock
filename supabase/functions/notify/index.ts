@@ -82,6 +82,7 @@ async function sendPush(sub: Sub, payload: unknown, keys: VapidKeys, subject: st
 //   {mode:"key"}         -> the public push key the app needs to subscribe a device
 //   {mode:"test"}        -> (signed in) send a test notification to my devices
 //   {mode:"send", ids}   -> (from the database) push these new notifications, once each
+//                           (AIs updates open the task; Rota updates carry their own url, e.g. rota.html?tab=today)
 // Push keys are created automatically on first use and kept in the locked push_config table.
 
 const CORS = {
@@ -150,14 +151,25 @@ Deno.serve(async (req) => {
     const ids = (Array.isArray(b.ids) ? b.ids : []).map(Number).filter(Number.isFinite).slice(0, 500);
     if (!ids.length) return json({ ok: true, sent: 0 });
     const since = new Date(Date.now() - 15 * 60e3).toISOString();
-    const rows = await (await db(`notifications?id=in.(${ids.join(",")})&pushed_at=is.null&created_at=gte.${since}&select=id,user_email,task_id,title,body&order=id`)).json();
+    const rows = await (await db(`notifications?id=in.(${ids.join(",")})&pushed_at=is.null&created_at=gte.${since}&select=*&order=id`)).json();
     if (!Array.isArray(rows) || !rows.length) return json({ ok: true, sent: 0 });
     await db(`notifications?id=in.(${rows.map((r: { id: number }) => r.id).join(",")})`, { method: "PATCH", body: JSON.stringify({ pushed_at: new Date().toISOString() }) });
     const k = await keys();
-    const byUser = new Map<string, { id: number; task_id: string; title: string; body: string }[]>();
+    type N = { id: number; user_email: string; task_id: string; title: string; body: string; url?: string | null };
+    const byUser = new Map<string, N[]>();
     for (const r of rows) byUser.set(r.user_email, [...(byUser.get(r.user_email) || []), r]);
+    const ROTA = new URL("rota.html", APP).href;
     let sent = 0;
-    for (const [email, ns] of byUser) {
+    for (const [email, all] of byUser) {
+      const rota = all.filter((n) => n.url), ais = all.filter((n) => !n.url);
+      if (rota.length) {
+        const payload = rota.length === 1
+          ? { title: rota[0].title, body: rota[0].body, url: new URL(rota[0].url!, APP).href, tag: "rota-" + rota[0].id, icon: "rota-192.png" }
+          : { title: `📅 ${rota.length} rota updates`, body: rota.slice(0, 4).map((n) => `${n.title} – ${n.body.split("\n")[0]}`).join("\n") + (rota.length > 4 ? `\n+${rota.length - 4} more` : ""), url: ROTA, tag: "rota-batch", icon: "rota-192.png" };
+        sent += (await pushTo(email, payload, k)).sent;
+      }
+      if (!ais.length) continue;
+      const ns = ais;
       const payload = ns.length === 1
         ? { title: ns[0].title, body: ns[0].body, url: `${APP}?task=${encodeURIComponent(ns[0].task_id || "")}`, tag: "sd-" + (ns[0].task_id || ns[0].id) }
         : { title: `🔔 ${ns.length} updates`, body: ns.slice(0, 4).map((n) => `${n.title} – ${n.body}`).join("\n") + (ns.length > 4 ? `\n+${ns.length - 4} more` : ""), url: `${APP}?updates=1`, tag: "sd-batch" };

@@ -577,6 +577,195 @@ end $$;
 revoke all on function public.rota_set_test_mode(boolean), public.rota_clear_test(), public.rota_undo_clock_in() from public, anon;
 grant execute on function public.rota_set_test_mode(boolean), public.rota_clear_test(), public.rota_undo_clock_in() to authenticated;
 
+-- 5c. Notifications -----------------------------------------------------------------------
+-- Phone push + updates for Rota, through the same "notify" function as AIs (needs setup-notify.sql
+-- and the notify function deployed). Staff are told when:
+--   * a week's rota is published (their shifts for the week)
+--   * one of their shifts is added, changed or cancelled in a week that is already published
+--   * it is nearly time for their shift (reminder, default 2 hours before; set in Rota → Rota → ⚙)
+--   * their leave is approved or declined
+-- Managers who approve leave / build the rota are told when someone asks for leave or marks a day unavailable.
+alter table public.rota_settings add column if not exists remind_before_mins int not null default 120;  -- 0 = no reminders
+alter table public.rota_shifts   add column if not exists reminded_at timestamptz;
+
+do $$
+begin
+  if to_regclass('public.notifications') is not null then
+    alter table public.notifications add column if not exists url text;   -- where tapping it goes (Rota pages)
+  end if;
+end $$;
+
+create or replace function public.rota_fmt_shift(d date, a time, b time, area text) returns text
+  language sql immutable as $$
+  select to_char(d, 'Dy FMDD Mon') || ' ' || to_char(a, 'HH24:MI') || '–' || to_char(b, 'HH24:MI') || case when coalesce(area, '') <> '' then ' ' || area else '' end
+$$;
+
+-- send one update to some team members (by id). Never fails the change that caused it.
+create or replace function public.rota_notify(p_ids text[], p_kind text, p_title text, p_body text, p_url text default 'rota.html') returns void
+  language plpgsql security definer set search_path = public as $$
+declare ids bigint[]; actor text := coalesce((select name from public.my_member()), '');
+begin
+  if to_regclass('public.notifications') is null or p_ids is null then return; end if;
+  if coalesce((select test_mode from public.rota_settings where id = 1), false) then p_title := '🧪 TEST · ' || p_title; end if;
+  begin
+    with ins as (
+      insert into public.notifications (user_email, kind, title, body, actor, url)
+      select distinct lower(t.email), p_kind, p_title, coalesce(p_body, ''), actor, p_url
+      from public.team_members t
+      where t.id = any(p_ids) and coalesce(t.email, '') <> '' and (t.role = 'admin' or t.can_rota)
+        and lower(t.email) <> lower(coalesce(auth.jwt() ->> 'email', ''))   -- not to the person who did it
+      returning id)
+    select array_agg(id) into ids from ins;
+    if ids is not null then
+      perform net.http_post(
+        url     := 'https://azxjduhdqhothzyypodw.supabase.co/functions/v1/notify',
+        headers := '{"Content-Type":"application/json"}'::jsonb,
+        body    := jsonb_build_object('mode', 'send', 'ids', to_jsonb(ids)));
+    end if;
+  exception when others then null;
+  end;
+end $$;
+revoke all on function public.rota_notify(text[], text, text, text, text) from public, anon, authenticated;
+
+-- people with a Rota feature switched on (admins always)
+create or replace function public.rota_people_with(p text) returns text[]
+  language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(id), '{}') from public.team_members m
+  where m.role = 'admin' or (m.can_rota and case p when 'edit' then m.rota_edit when 'leave' then m.rota_approve_leave else false end)
+$$;
+
+-- a week is published -> each person on it gets their shifts
+create or replace function public.rota_tg_week() returns trigger
+  language plpgsql security definer set search_path = public as $$
+declare r record;
+begin
+  if new.published_at is null or (tg_op = 'UPDATE' and old.published_at is not null) then return null; end if;
+  for r in select member_id, count(*) n,
+                  string_agg(public.rota_fmt_shift(shift_date, start_time, end_time, area), E'\n' order by shift_date, start_time) txt
+             from public.rota_shifts where shift_date between new.week_start and new.week_start + 6 group by member_id loop
+    perform public.rota_notify(array[r.member_id], 'rota_week',
+      '📅 Rota for w/c ' || to_char(new.week_start, 'FMDD Mon') || ' is out',
+      'You have ' || r.n || ' shift' || case when r.n = 1 then '' else 's' end || E':\n' || r.txt,
+      'rota.html?tab=rota&week=' || new.week_start);
+  end loop;
+  return null;
+end $$;
+drop trigger if exists rota_week_notify on public.rota_weeks;
+create trigger rota_week_notify after insert or update of published_at on public.rota_weeks
+  for each row execute function public.rota_tg_week();
+
+-- a shift changes in a published week (today or later) -> tell the person
+create or replace function public.rota_tg_shift() returns trigger
+  language plpgsql security definer set search_path = public as $$
+declare td date := (now() at time zone 'Europe/London')::date;
+  pub_new boolean := tg_op <> 'DELETE' and exists (select 1 from public.rota_weeks w where w.week_start = date_trunc('week', new.shift_date)::date and w.published_at is not null);
+  pub_old boolean := tg_op <> 'INSERT' and exists (select 1 from public.rota_weeks w where w.week_start = date_trunc('week', old.shift_date)::date and w.published_at is not null);
+begin
+  if tg_op = 'INSERT' then
+    if pub_new and new.shift_date >= td then
+      perform public.rota_notify(array[new.member_id], 'rota_shift', '📅 New shift', public.rota_fmt_shift(new.shift_date, new.start_time, new.end_time, new.area), 'rota.html?tab=today');
+    end if;
+  elsif tg_op = 'DELETE' then
+    if pub_old and old.shift_date >= td then
+      perform public.rota_notify(array[old.member_id], 'rota_shift', '❌ Shift cancelled', public.rota_fmt_shift(old.shift_date, old.start_time, old.end_time, old.area), 'rota.html?tab=today');
+    end if;
+  elsif (new.member_id, new.shift_date, new.start_time, new.end_time, coalesce(new.area, '')) is distinct from (old.member_id, old.shift_date, old.start_time, old.end_time, coalesce(old.area, '')) then
+    if new.member_id <> old.member_id then
+      if pub_old and old.shift_date >= td then perform public.rota_notify(array[old.member_id], 'rota_shift', '❌ Shift cancelled', public.rota_fmt_shift(old.shift_date, old.start_time, old.end_time, old.area), 'rota.html?tab=today'); end if;
+      if pub_new and new.shift_date >= td then perform public.rota_notify(array[new.member_id], 'rota_shift', '📅 New shift', public.rota_fmt_shift(new.shift_date, new.start_time, new.end_time, new.area), 'rota.html?tab=today'); end if;
+    elsif (pub_new or pub_old) and greatest(new.shift_date, old.shift_date) >= td then
+      perform public.rota_notify(array[new.member_id], 'rota_shift', '🔄 Shift changed',
+        public.rota_fmt_shift(new.shift_date, new.start_time, new.end_time, new.area) || E'\n(was ' || public.rota_fmt_shift(old.shift_date, old.start_time, old.end_time, old.area) || ')', 'rota.html?tab=today');
+    end if;
+  end if;
+  return null;
+end $$;
+drop trigger if exists rota_shift_notify on public.rota_shifts;
+create trigger rota_shift_notify after insert or update or delete on public.rota_shifts
+  for each row execute function public.rota_tg_shift();
+-- a moved shift gets a new reminder
+create or replace function public.rota_tg_shift_reset() returns trigger
+  language plpgsql as $$
+begin
+  if new.shift_date <> old.shift_date or new.start_time <> old.start_time then new.reminded_at := null; end if;
+  return new;
+end $$;
+drop trigger if exists rota_shift_reset on public.rota_shifts;
+create trigger rota_shift_reset before update on public.rota_shifts for each row execute function public.rota_tg_shift_reset();
+
+-- leave asked / unavailable added -> managers; leave decided -> the person
+create or replace function public.rota_tg_leave() returns trigger
+  language plpgsql security definer set search_path = public as $$
+declare who text := coalesce((select name from public.team_members where id = new.member_id), 'Someone');
+  dates text := case when new.start_date = new.end_date then to_char(new.start_date, 'Dy FMDD Mon')
+                     else to_char(new.start_date, 'Dy FMDD Mon') || ' – ' || to_char(new.end_date, 'Dy FMDD Mon') end;
+  clash text;
+begin
+  select string_agg(public.rota_fmt_shift(shift_date, start_time, end_time, area), ', ' order by shift_date) into clash
+    from public.rota_shifts where member_id = new.member_id and shift_date between new.start_date and new.end_date;
+  if tg_op = 'INSERT' then
+    if new.kind = 'leave' and new.status = 'pending' then
+      perform public.rota_notify(public.rota_people_with('leave'), 'rota_leave', '🌴 Leave request: ' || who,
+        dates || case when coalesce(new.note, '') <> '' then ' · ' || new.note else '' end || case when clash is not null then E'\n⚠ On the rota: ' || clash else '' end,
+        'rota.html?tab=leave');
+    elsif new.kind = 'unavailable' then
+      perform public.rota_notify(public.rota_people_with('edit'), 'rota_leave', '⛔ ' || who || ' is unavailable',
+        dates || case when new.from_time is not null then ' ' || to_char(new.from_time, 'HH24:MI') || '–' || to_char(new.to_time, 'HH24:MI') else '' end
+        || case when coalesce(new.note, '') <> '' then ' · ' || new.note else '' end || case when clash is not null then E'\n⚠ Already on the rota: ' || clash else '' end,
+        'rota.html?tab=rota&week=' || date_trunc('week', new.start_date)::date);
+    end if;
+  elsif new.kind = 'leave' and new.status is distinct from old.status and new.status in ('approved', 'declined') then
+    perform public.rota_notify(array[new.member_id], 'rota_leave',
+      case when new.status = 'approved' then '✅ Leave approved' else '❌ Leave declined' end, dates, 'rota.html?tab=leave');
+  end if;
+  return null;
+end $$;
+drop trigger if exists rota_leave_notify on public.rota_leave;
+create trigger rota_leave_notify after insert or update of status on public.rota_leave
+  for each row execute function public.rota_tg_leave();
+
+-- reminder before each shift (run every 10 minutes by the schedule below)
+create or replace function public.rota_shift_reminders() returns int
+  language plpgsql security definer set search_path = public as $$
+declare r record; n int := 0; lead int := coalesce((select remind_before_mins from public.rota_settings where id = 1), 120);
+begin
+  if lead <= 0 then return 0; end if;
+  for r in
+    select s.*, ((s.shift_date + s.start_time) at time zone 'Europe/London') as starts
+    from public.rota_shifts s
+    join public.rota_weeks w on w.week_start = date_trunc('week', s.shift_date)::date and w.published_at is not null
+    where s.reminded_at is null
+      and s.shift_date between (now() at time zone 'Europe/London')::date - 1 and (now() at time zone 'Europe/London')::date + 1
+      and ((s.shift_date + s.start_time) at time zone 'Europe/London') between now() and now() + make_interval(mins => lead)
+      and not exists (select 1 from public.rota_time t where t.member_id = s.member_id and t.clock_out is null)
+      and not exists (select 1 from public.rota_leave l where l.member_id = s.member_id and l.kind = 'leave' and l.status = 'approved'
+                        and s.shift_date between l.start_date and l.end_date)
+  loop
+    update public.rota_shifts set reminded_at = now() where id = r.id;
+    perform public.rota_notify(array[r.member_id], 'rota_remind', '⏰ Shift today at ' || to_char(r.start_time, 'HH24:MI'),
+      public.rota_fmt_shift(r.shift_date, r.start_time, r.end_time, r.area) || ' – remember to clock in when you arrive', 'rota.html?tab=today');
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.rota_shift_reminders() from public, anon, authenticated;
+
+create or replace function public.rota_set_reminder(p_mins int) returns void
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not public.rota_can('edit') then raise exception 'No permission'; end if;
+  update public.rota_settings set remind_before_mins = greatest(0, least(coalesce(p_mins, 120), 720)), updated_at = now() where id = 1;
+end $$;
+revoke all on function public.rota_set_reminder(int) from public, anon;
+grant execute on function public.rota_set_reminder(int) to authenticated;
+
+do $$
+begin
+  create extension if not exists pg_cron;
+  perform cron.schedule('rota-shift-reminders', '*/10 * * * *', 'select public.rota_shift_reminders()');
+exception when others then raise notice 'Shift reminders schedule not set up: %', sqlerrm;
+end $$;
+
 -- 6. Live updates ---------------------------------------------------------------------------
 do $$
 declare t text;

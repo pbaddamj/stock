@@ -62,6 +62,10 @@ breaks, shifts, leave, duties, payouts) is marked 🧪 TEST, test clock-ins can 
 Outside test mode, staff can **Undo clock-in** for 5 minutes after an accidental tap.
 
 How Rota works:
+- **Notifications** (staff turn them on from Rota → Today): the new week's rota when it's published, shift added/changed/cancelled in a published week,
+  a reminder before each shift (default 2 h; Rota → ⏰ Reminders), leave approved/declined. Managers are told about leave requests and unavailable days.
+  Uses the same `notify` function as AIs – redeploy it after this change. Reminders run every 10 minutes from the database schedule.
+- Shifts on a day someone is unavailable or on leave are allowed but need an "Add anyway", show in red on the rota, and are listed before publishing.
 - **Who's in** (managers and admins): live board of who is on shift, on break, clocked out, not clocked in yet (5 min after their rota'd start), due later, or on leave today.
 - Staff clock in/out on their own phone. Breaks are unpaid and taken off. Clock times are set by the server, never typed by staff.
 - On Android, a notification with a ☕ Break / ▶ Resume button stays while on shift (staff turn it on from the Today screen).
