@@ -136,12 +136,16 @@ Deno.serve(async (req) => {
       if (!u.ok) return json({ error: "not_signed_in" }, 401);
       const me = String((await u.json()).email || "").toLowerCase();
       const target = String(b.email || me).trim().toLowerCase();
-      let payload = { title: "✅ Notifications are on", body: "You'll get S&D updates on this device.", url: APP, tag: "sd-test" };
+      // the page that asked for the test (e.g. Rota) is where tapping it goes – only pages of this app
+      let link = APP, icon: string | undefined;
+      try { const u = new URL(String(b.url || ""), APP); if (b.url && u.origin === new URL(APP).origin) link = u.href; } catch (_) { /* keep AIs */ }
+      if (/\/rota\.html/.test(link)) icon = "rota-192.png";
+      let payload: Record<string, unknown> = { title: "✅ Notifications are on", body: "You'll get S&D updates on this device.", url: link, tag: "sd-test", icon };
       if (target !== me) { // testing someone else: admins only
         const adm = await fetch(`${URL_}/rest/v1/rpc/is_admin`, { method: "POST", headers: { apikey: ANON, authorization: auth, "content-type": "application/json" }, body: "{}" });
         if (!adm.ok || (await adm.json()) !== true) return json({ error: "admins_only" }, 403);
         const by = String(b.from || me.split("@")[0]).slice(0, 40);
-        payload = { title: "✅ Test from " + by, body: "S&D notifications are working on this device.", url: APP, tag: "sd-test" };
+        payload = { title: "✅ Test from " + by, body: "S&D notifications are working on this device.", url: link, tag: "sd-test", icon };
       }
       const res = await pushTo(target, payload, await keys());
       return json({ ok: true, ...res });
