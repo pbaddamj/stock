@@ -90,7 +90,9 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+// shown to the app so it can tell when this function in Supabase is out of date
+const VERSION = "2026-12-08-rota";
+const json = (b: Record<string, unknown>, status = 200) => new Response(JSON.stringify({ ...b, v: VERSION }), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY") || SERVICE;

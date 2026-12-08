@@ -967,7 +967,9 @@ const A={
   paySet:el=>paySet(el.dataset.id),markPaid:el=>markPaid(el.dataset.id),payCsv:()=>payCsv(),
   unpay:async el=>{if(!await modal('<h3>Undo “paid”?</h3><p class="ink2">This only removes the record in this app.</p>',{ok:'Undo',danger:true}))return;await q(supa.from('rota_payouts').delete().eq('id',el.dataset.id));render()},
   notifTest:async()=>{toast('Sending…');const {data,error}=await supa.functions.invoke('notify',{body:{mode:'test',url:'rota.html?tab=today'}});
-    toast(error?'Could not send – is the notify function deployed?':data&&data.sent?'Sent ✓ – check your notifications':'No device found – tap Turn on again',5000)},
+    if(error){toast('Could not send – is the notify function deployed?',5000);return}
+    if(!data||!data.v){await modal(`<h3>Notification sender is out of date</h3><p class="ink2">The test was sent, but the <b>notify</b> function in Supabase is still the old version, so tapping it opens AIs and Rota updates can't open Rota.</p><p class="ink2">Supabase → Edge Functions → <b>notify</b> → replace the code with <b>supabase/functions/notify/index.ts</b> from GitHub → <b>Deploy</b> (keep “Verify JWT” off).</p>`,{ok:'OK',cancel:''});return}
+    toast(data.sent?'Sent ✓ – tap it to check it opens Rota':'No device found – tap Turn on again',5000)},
   account:async()=>{const {data}=await supa.auth.getSession();const em=data&&data.session&&data.session.user.email;const ps=await pushState();
     const r=await modal(`<h3>Signed in</h3><p class="ink2">${esc(S.me?S.me.name:'')}<br><b>${esc(em||'')}</b></p>
       <p class="small">🔔 Notifications on this device: <b>${{on:'On',off:'Off',blocked:'Blocked in phone settings',unsupported:'Not supported in this browser'}[ps]}</b></p>`,
