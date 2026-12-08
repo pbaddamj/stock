@@ -407,7 +407,7 @@ async function askNotif(){
     if(!error&&data&&data.publicKey){const reg=await swReg();if(reg){let sub=await reg.pushManager.getSubscription();
       if(sub){const k=sub.options&&sub.options.applicationServerKey;const cur=k?b64uEnc(new Uint8Array(k)):'';if(cur&&cur!==data.publicKey){await sub.unsubscribe();sub=null}}
       if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uDec(data.publicKey)});
-      await saveSub(sub);supa.functions.invoke('notify',{body:{mode:'test'}}).catch(()=>{})}}
+      await saveSub(sub);supa.functions.invoke('notify',{body:{mode:'test',url:'rota.html?tab=today'}}).catch(()=>{})}}
     await shiftNotif();toast('Notifications on ✓',3000);
   }catch(e){console.error(e);toast('Could not turn on notifications: '+(e.message||e),6000)}
   render();
@@ -966,7 +966,7 @@ const A={
   payNav:el=>{const n=+el.dataset.n;S.payOffset=n?S.payOffset+n:0;render()},
   paySet:el=>paySet(el.dataset.id),markPaid:el=>markPaid(el.dataset.id),payCsv:()=>payCsv(),
   unpay:async el=>{if(!await modal('<h3>Undo “paid”?</h3><p class="ink2">This only removes the record in this app.</p>',{ok:'Undo',danger:true}))return;await q(supa.from('rota_payouts').delete().eq('id',el.dataset.id));render()},
-  notifTest:async()=>{toast('Sending…');const {data,error}=await supa.functions.invoke('notify',{body:{mode:'test'}});
+  notifTest:async()=>{toast('Sending…');const {data,error}=await supa.functions.invoke('notify',{body:{mode:'test',url:'rota.html?tab=today'}});
     toast(error?'Could not send – is the notify function deployed?':data&&data.sent?'Sent ✓ – check your notifications':'No device found – tap Turn on again',5000)},
   account:async()=>{const {data}=await supa.auth.getSession();const em=data&&data.session&&data.session.user.email;const ps=await pushState();
     const r=await modal(`<h3>Signed in</h3><p class="ink2">${esc(S.me?S.me.name:'')}<br><b>${esc(em||'')}</b></p>
