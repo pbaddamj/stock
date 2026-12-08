@@ -268,7 +268,7 @@ async function boot(){
   if(!('rota' in acc)){lockScreen('Rota is not set up yet','An admin needs to run <b>setup-rota.sql</b> in Supabase once.');return}
   if(!acc.rota){lockScreen('No access to Rota',acc.member?'Your account doesn\'t have access to Rota. Ask an admin to switch it on.':'Your login isn\'t linked to a team member yet. Ask an admin.');return}
   S.acc=acc;S.P=acc.rota_perms||{};S.me={id:acc.id,name:acc.name};
-  const p=new URLSearchParams(location.search);if(p.get('tab'))S.tab=p.get('tab');
+  const p=new URLSearchParams(location.search);if(p.get('tab'))S.tab=p.get('tab');if(/^\d{4}-\d\d-\d\d$/.test(p.get('week')||''))S.week=monday(p.get('week'));
   await loadBase();
   supa.channel('rota-db').on('postgres_changes',{event:'*',schema:'public'},pl=>{if(/^rota_/.test(pl.table))softRefresh()}).subscribe();
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')softRefresh()});
@@ -316,6 +316,9 @@ async function vToday(){
   let h='';
   if(S.P.pay&&S.settings&&S.settings.pub_lat==null)h+=`<div class="banner">📍 <b>Set the pub's location</b> so clock-ins away from the pub get flagged. Do this while you are <b>in the pub</b>. <button class="btn sm" data-a="setLoc" style="margin-left:6px">Set pub location = here</button></div>`;
   h+=`<div class="clock" id="clock">${clockHTML(todays)}</div>`;
+  const ps=await pushState();
+  if(ps==='off')h+=`<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:var(--gold)"><span class="grow">🔔 <b>Get rota notifications on this phone</b><br><span class="small ink2">New rota, shift changes, a reminder before each shift${S.open?', and a Break button':''}</span></span><button class="btn primary sm" data-a="notifOn">Turn on</button></div>`;
+  else if(ps==='blocked')h+=`<div class="card small ink2">🔕 Notifications are blocked for this app. To get rota updates and shift reminders, allow notifications for it in your phone settings.</div>`;
   if(S.P.pay&&S.settings&&S.settings.pub_lat!=null)h+=`<p class="small muted" style="text-align:center;margin:0 0 6px">Clock-ins more than ${S.settings.radius_m} m from the pub are flagged for the manager. <a href="#" data-a="setLoc">Change pub location</a></p>`;
   h+=`<div class="cat">My duties today${md.length?` · ${md.filter(d=>d.done).length}/${md.length} done`:''}</div>`;
   h+=md.length?md.map(dutyRow).join(''):`<div class="card small ink2">No duties given to you today.</div>`;
@@ -342,7 +345,7 @@ function clockHTML(todays){
     <div class="bigs">${br?`<button class="big res" data-a="brkEnd">▶ Resume</button>`:`<button class="big brk" data-a="brkStart">☕ Break</button>`}
     <button class="big out" data-a="clockOut">■ Clock out</button></div>
     ${undo?`<p class="small" style="margin:12px 0 0"><a href="#" data-a="undoIn">↩ Undo clock-in</a> <span class="muted">${e.is_test?'(test)':'– clocked in by mistake? Available for 5 minutes'}</span></p>`:''}
-    ${'Notification' in window&&Notification.permission!=='granted'?`<p class="small muted" style="margin:12px 0 0"><a href="#" data-a="notifOn">Show a Break button in my phone's notifications</a></p>`:''}`;
+`;
 }
 const curBreakMs=e=>{const b=(e.breaks||[]).find(x=>!x.end);return b?Date.now()-Date.parse(b.start):0};
 function tickSub(e){const br=onBreak(e);return `Clocked in at <b>${tm(e.clock_in)}</b> · ${br?'worked '+hm(workMs(e))+' · breaks '+hm(breakMs(e)):'breaks '+hm(breakMs(e))}`}
@@ -385,9 +388,26 @@ async function shiftNotif(){
   }catch(e){console.warn(e)}
 }
 async function closeShiftNotif(){try{const reg=await swReg();if(reg)(await reg.getNotifications({tag:'rota-shift'})).forEach(n=>n.close())}catch(_){}}
+/* phone notifications: rota published, shift changes, shift reminders, leave decisions (push, same as AIs) */
+const b64uDec=s=>{const b=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+const b64uEnc=u=>{let s='';u.forEach(c=>s+=String.fromCharCode(c));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+async function pushState(){try{if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return 'unsupported';
+  if(Notification.permission==='denied')return 'blocked';const reg=await swReg();if(!reg)return 'off';const sub=await reg.pushManager.getSubscription();
+  if(sub&&Notification.permission==='granted'){saveSub(sub);return 'on'}return 'off'}catch(_){return 'unsupported'}}
+async function saveSub(sub){try{const {data}=await supa.auth.getSession();const em=data&&data.session&&data.session.user.email;if(!em)return;const j=sub.toJSON();
+  await supa.from('push_subs').upsert({endpoint:j.endpoint,email:em.toLowerCase(),p256dh:j.keys.p256dh,auth:j.keys.auth,device:navigator.userAgent.slice(0,150)})}catch(_){}}
 async function askNotif(){
-  if(!await modal(`<h3>Break button in notifications?</h3><p class="ink2">While you're on shift, a notification can stay on your phone with a <b>☕ Break</b> / <b>▶ Resume</b> button, so you don't have to find the app.</p>`,{ok:'Yes, turn on',cancel:'Not now'}))return;
-  try{const p=await Notification.requestPermission();if(p==='granted'){await shiftNotif();toast('Done – look in your notifications')}else toast('Notifications are blocked for this app in your phone settings',5000)}catch(_){}
+  if(!await modal(`<h3>🔔 Notifications on this phone</h3><p class="ink2">Get a notification when:</p><ul class="ink2" style="margin:0 0 6px;padding-left:20px"><li>the new week's rota is out</li><li>one of your shifts is added, changed or cancelled</li><li>it's nearly time for your shift</li><li>your leave is approved or declined</li></ul><p class="ink2">While you're on shift you also get a <b>☕ Break / ▶ Resume</b> button in your notifications.</p>`,{ok:'Turn on',cancel:'Not now'}))return;
+  try{
+    const perm=await Notification.requestPermission();
+    if(perm!=='granted'){toast('Notifications are blocked for this app – allow them in your phone settings',6000);return}
+    const {data,error}=await supa.functions.invoke('notify',{body:{mode:'key'}});
+    if(!error&&data&&data.publicKey){const reg=await swReg();if(reg){let sub=await reg.pushManager.getSubscription();
+      if(sub){const k=sub.options&&sub.options.applicationServerKey;const cur=k?b64uEnc(new Uint8Array(k)):'';if(cur&&cur!==data.publicKey){await sub.unsubscribe();sub=null}}
+      if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uDec(data.publicKey)});
+      await saveSub(sub);supa.functions.invoke('notify',{body:{mode:'test'}}).catch(()=>{})}}
+    await shiftNotif();toast('Notifications on ✓',3000);
+  }catch(e){console.error(e);toast('Could not turn on notifications: '+(e.message||e),6000)}
   render();
 }
 async function setLoc(){
@@ -415,7 +435,7 @@ async function vRota(){
   let h=`<div class="toolbar"><div class="nav"><button class="btn sm" data-a="wk" data-n="-7">◀</button><b>${dm(w)} – ${nice(we)}</b><button class="btn sm" data-a="wk" data-n="7">▶</button></div>
     ${w!==monday(td)?'<button class="btn sm" data-a="wk" data-n="0">This week</button>':''}<span class="grow"></span>
     ${ed?`<span class="pill ${pub?'approved':'pending'}">${pub?'✓ Published':'Draft – staff can\'t see it yet'}</span>`:''}
-    ${ed?`<button class="btn sm" data-a="copyWeek">⧉ Copy last week</button><button class="btn sm" data-a="areas">Areas</button><button class="btn sm ${pub?'':'primary'}" data-a="publish">${pub?'Unpublish':'Publish to staff'}</button>`:''}
+    ${ed?`<button class="btn sm" data-a="copyWeek">⧉ Copy last week</button><button class="btn sm" data-a="areas">Areas</button><button class="btn sm" data-a="remindSet" title="Shift reminders">⏰ Reminders</button><button class="btn sm ${pub?'':'primary'}" data-a="publish">${pub?'Unpublish':'Publish to staff'}</button>`:''}
     <button class="btn sm" data-a="rotaPdf">⬇ PDF</button></div>`;
   if(!ed&&!pub)h+=`<div class="empty">The rota for this week hasn't been published yet.</div>`;
   else{
@@ -428,7 +448,7 @@ async function vRota(){
       h+=`<tr class="${isMine(m.id)?'me':''}"><td class="nm">${esc(m.name)}</td>${days.map(d=>{
         const ss=mine.filter(s=>s.shift_date===d);const ll=leave.filter(l=>l.member_id===m.id&&l.start_date<=d&&l.end_date>=d);
         return `<td class="c ${ed?'ed':''}" ${ed?`data-a="cell" data-m="${m.id}" data-d="${d}"`:''}>${ll.map(l=>`<span class="lv ${l.kind==='leave'?(l.status==='approved'?'leave':'pending'):'unavailable'}">${l.kind==='leave'?(l.status==='approved'?'🌴 Leave':'⏳ Leave asked'):'⛔ Unavailable'}${l.from_time?' '+hhmm(l.from_time)+'–'+hhmm(l.to_time):''}</span>`).join('')}
-          ${ss.map(s=>`<span class="sh" data-a="${ed?'shift':''}" data-id="${s.id}">${hhmm(s.start_time)}–${hhmm(s.end_time)}${s.is_test?' 🧪':''}<small>${esc(s.area||'')}${s.note?' · '+esc(s.note):''}</small></span>`).join('')}${ed&&!ss.length?'<span class="add">+</span>':''}</td>`}).join('')}
+          ${ss.map(s=>`<span class="sh" data-a="${ed?'shift':''}" data-id="${s.id}" ${ll.length?'style="background:var(--redSoft);color:var(--red);box-shadow:inset 0 0 0 1px #e9c4bf" title="Clashes with leave / unavailability"':''}>${hhmm(s.start_time)}–${hhmm(s.end_time)}${s.is_test?' 🧪':''}<small>${esc(s.area||'')}${s.note?' · '+esc(s.note):''}</small></span>`).join('')}${ed&&!ss.length?'<span class="add">+</span>':''}</td>`}).join('')}
         <td class="tot">${hfmt(mins/60)}${S.P.pay?`<br><span class="small ink2">${p?money(c)+(p.pay_mode==='salary'?' <span title="weekly share of salary">(sal.)</span>':''):'no pay set'}</span>`:''}</td></tr>`;
     }
     h+=`</tbody><tfoot><tr><td class="nm">Total</td>${days.map(d=>`<td class="tot">${hfmt(sum(shifts.filter(s=>s.shift_date===d),shiftMins)/60)} h</td>`).join('')}<td class="tot">${hfmt(sum(shifts,shiftMins)/60)} h${S.P.pay?`<br>${money(cost)}`:''}</td></tr></tfoot></table></div>`;
@@ -436,6 +456,8 @@ async function vRota(){
   }
   $('#view').innerHTML=h;
 }
+function leaveOn(memberId,d){return ((S.rotaCache&&S.rotaCache.leave)||[]).filter(l=>l.member_id===memberId&&l.start_date<=d&&l.end_date>=d&&l.status!=='declined')}
+const leaveTxt=l=>(l.kind==='leave'?(l.status==='approved'?'🌴 on approved leave':'🌴 has asked for leave'):'⛔ marked unavailable'+(l.from_time?` ${hhmm(l.from_time)}–${hhmm(l.to_time)}`:''))+(l.note?` (${esc(l.note)})`:'');
 async function shiftModal(s,memberId,date){
   const isNew=!s;const areas=S.settings.areas||[];
   s=s||{member_id:memberId,shift_date:date,start_time:S.lastShift?S.lastShift.start:'10:00',end_time:S.lastShift?S.lastShift.end:'16:00',area:S.lastShift?S.lastShift.area:(areas[0]||''),note:''};
@@ -451,6 +473,9 @@ async function shiftModal(s,memberId,date){
   if(r.btn==='del'){await q(supa.from('rota_shifts').delete().eq('id',s.id));toast('Shift removed');render();return}
   if(!r.start||!r.end){toast('Enter a start and finish time');return}
   if(r.start===r.end){toast('Start and finish can\'t be the same');return}
+  const days=isNew?[s.shift_date,...(r.also||[])]:[s.shift_date];
+  const clash=days.flatMap(d=>leaveOn(s.member_id,d).map(l=>`<li>${niceShort(d)}: ${esc(tm2name(s.member_id))} ${leaveTxt(l)}</li>`));
+  if(clash.length&&!await modal(`<h3>⚠ ${esc(tm2name(s.member_id))} isn't available</h3><ul class="ink2" style="padding-left:20px">${clash.join('')}</ul><p class="ink2">Put them on the rota anyway? (e.g. you've agreed it with them)</p>`,{ok:'Add anyway',danger:true}))return;
   S.lastShift={start:r.start,end:r.end,area:r.area};
   const row={member_id:s.member_id,start_time:r.start,end_time:r.end,area:r.area,note:r.note.trim(),updated_at:new Date().toISOString()};
   if(isNew){await q(supa.from('rota_shifts').insert([s.shift_date,...(r.also||[])].map(d=>({...row,shift_date:d}))))}
@@ -470,9 +495,18 @@ async function copyWeek(){
 async function publish(){
   const {data}=await supa.from('rota_weeks').select('*').eq('week_start',S.week).maybeSingle();
   const on=!(data&&data.published_at);
+  if(on){const {shifts}=S.rotaCache||{shifts:[]};const cl=shifts.flatMap(x=>leaveOn(x.member_id,x.shift_date).map(l=>`<li>${niceShort(x.shift_date)}: ${esc(tm2name(x.member_id))} ${leaveTxt(l)}</li>`));
+    const n=new Set(shifts.map(x=>x.member_id)).size;
+    if(!await modal(`<h3>Publish this week?</h3><p class="ink2">Staff can then see it, and the ${n} ${n===1?'person':'people'} on it get a notification with their shifts.</p>${cl.length?`<div class="banner" style="margin:8px 0 0"><b>⚠ ${cl.length} shift${cl.length>1?'s':''} on days people aren't available:</b><ul style="margin:4px 0 0;padding-left:20px">${cl.join('')}</ul></div>`:''}`,{ok:cl.length?'Publish anyway':'Publish'}))return}
   if(!on&&!await modal(`<h3>Unpublish this week?</h3><p class="ink2">Staff won't see this week's rota until you publish it again.</p>`,{ok:'Unpublish'}))return;
   await q(supa.from('rota_weeks').upsert({week_start:S.week,published_at:on?new Date().toISOString():null,published_by:S.me.name}));
   toast(on?'Published – staff can now see this week':'Unpublished');render();
+}
+async function remindSet(){
+  const cur=S.settings.remind_before_mins??120;
+  const opts=[[0,'Off'],[30,'30 minutes before'],[60,'1 hour before'],[120,'2 hours before'],[180,'3 hours before'],[240,'4 hours before'],[360,'6 hours before']];
+  const r=await modal(`<h3>⏰ Shift reminders</h3><p class="ink2">Everyone on a published rota gets a notification before their shift starts (not if they're already clocked in or on approved leave).</p><label class="fl">Send it<select name="m">${opts.map(([v,l])=>`<option value="${v}" ${+cur===v?'selected':''}>${l}</option>`).join('')}</select></label>`,{ok:'Save'});
+  if(!r)return;await rpc('rota_set_reminder',{p_mins:+r.m});await loadBase();toast(+r.m?'Reminders: '+opts.find(o=>o[0]===+r.m)[1]:'Shift reminders off');
 }
 async function editAreas(){
   const r=await modal(`<h3>Areas</h3><p class="small ink2">Used for shifts and to give out daily duties. One per line.</p><textarea name="a" rows="6" style="width:100%">${esc((S.settings.areas||[]).join('\n'))}</textarea>`,{ok:'Save'});
@@ -670,6 +704,8 @@ async function addLeave(kind){
   if(!r.s||!r.e||r.e<r.s){toast('Check the dates');return}
   if(kind==='unavailable'&&(!!r.ft!==!!r.tt)){toast('Give both times, or neither');return}
   const who=r.who||S.me.id;
+  const {data:clash}=await supa.from('rota_shifts').select('shift_date,start_time,end_time').eq('member_id',who).gte('shift_date',r.s).lte('shift_date',r.e);
+  if(clash&&clash.length&&!await modal(`<h3>⚠ ${isMine(who)?'You are':esc(tm2name(who))+' is'} already on the rota</h3><p class="ink2">${clash.map(x=>niceShort(x.shift_date)+' '+hhmm(x.start_time)+'–'+hhmm(x.end_time)).join('<br>')}</p><p class="ink2">${isMine(who)?'The manager will be told, but please also speak to them – the shift stays until they change it.':'The shift stays until you change it on the rota.'}</p>`,{ok:'Save anyway'}))return;
   await q(supa.from('rota_leave').insert({member_id:who,kind,start_date:r.s,end_date:r.e,from_time:r.ft||null,to_time:r.tt||null,note:r.note.trim(),
     status:kind==='leave'?(forOthers&&!isMine(who)?'approved':'pending'):'noted'}));
   toast(kind==='leave'?(forOthers&&!isMine(who)?'Leave added':'Request sent to the manager'):'Saved');render();
@@ -897,7 +933,7 @@ const A={
   wk:el=>{const n=+el.dataset.n;S.week=n?addDays(S.week,n):monday(today());render()},
   cell:(el,ev)=>{if(ev.target.closest('.sh'))return;shiftModal(null,el.dataset.m,el.dataset.d)},
   shift:(el,ev)=>{ev.stopPropagation();const s=S.rotaCache.shifts.find(x=>x.id===el.dataset.id);if(s)shiftModal(s)},
-  copyWeek:()=>copyWeek(),publish:()=>publish(),areas:()=>editAreas(),rotaPdf:()=>rotaPdf(),
+  copyWeek:()=>copyWeek(),remindSet:()=>remindSet(),publish:()=>publish(),areas:()=>editAreas(),rotaPdf:()=>rotaPdf(),
   teamAll:()=>{S.teamAll=!S.teamAll;render()},
   teamEntry:el=>{const e=S.teamEnts[el.dataset.id];if(e)openEntry(e)},
   hwk:el=>{const n=+el.dataset.n;S.hoursWeek=n?addDays(S.hoursWeek,n):monday(today());render()},

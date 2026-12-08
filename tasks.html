@@ -584,7 +584,7 @@ function closeSheet(){PE=null;$('#sheet').classList.remove('open');$('#sheet').i
 const isIOSdev=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const agoTxt=iso=>{const m=(Date.now()-Date.parse(iso))/6e4;if(m<1)return 'just now';if(m<60)return Math.floor(m)+' min ago';const h=m/60;if(h<24)return Math.floor(h)+' h ago';const d=h/24;if(d<2)return 'yesterday';if(d<7)return Math.floor(d)+' days ago';return new Date(iso).toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
 async function loadNotifs(){
-  const {data,error}=await supa.from('notifications').select('*').order('created_at',{ascending:false}).limit(100);
+  const {data,error}=await supa.from('notifications').select('*').or('kind.is.null,kind.not.like.rota*').order('created_at',{ascending:false}).limit(100);
   if(error){S.notifMissing=/does not exist|Could not find the table/i.test(error.message);return}
   S.notifs=data||[];S.notifMissing=false;updBell();
   if(sheetKind==='notifs'&&$('#sheet').classList.contains('open'))openNotifs(true);
@@ -593,7 +593,7 @@ function updBell(){const n=S.notifs.filter(x=>!x.read_at).length;const b=$('#nba
 // the number on the app icon: match unread updates (where the phone supports it)
 function setIconBadge(n){try{if(n&&navigator.setAppBadge)navigator.setAppBadge(n).catch(()=>{});else if(navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{})}catch(_){}}
 // opening the app clears its pop-ups from the phone's notification shade (which also clears Android's icon dot/number)
-async function clearShade(){try{if(!('serviceWorker' in navigator))return;const reg=await swReady(3000);if(!reg||!reg.getNotifications)return;(await reg.getNotifications()).forEach(x=>x.close())}catch(_){}}
+async function clearShade(){try{if(!('serviceWorker' in navigator))return;const reg=await swReady(3000);if(!reg||!reg.getNotifications)return;(await reg.getNotifications()).forEach(x=>{if(x.tag!=='rota-shift'&&!/^rota-/.test(x.tag||''))x.close()})}catch(_){}}
 function openNotifs(keepScroll){
   const keep=keepScroll?$('#sheet').scrollTop:0;
   let h=S.notifMissing?`<div class="banner">Updates aren't set up yet – run <b>setup-notify.sql</b> in Supabase once.</div>`:'';
